@@ -1,0 +1,11 @@
+[
+  {
+    "title": "Set up CI pipeline",
+    "body": "Configure automated tests and linting on every pull request.",
+    "labels": ["enhancement"],
+    "milestone": "MVP",
+    "epic": "Infra",
+    "sprint": "Sprint 1",
+    "story_points": 3
+  }
+]

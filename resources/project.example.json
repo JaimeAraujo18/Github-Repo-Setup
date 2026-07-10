@@ -1,0 +1,25 @@
+{
+  "name": "Example Project",
+  "description": "Example project board — replace with your own.",
+  "fields": [
+    {
+      "name": "Epic",
+      "type": "single_select",
+      "options": ["Backend", "Frontend", "Infra"]
+    },
+    {
+      "name": "Sprint",
+      "type": "single_select",
+      "options": ["Sprint 1", "Sprint 2"]
+    },
+    {
+      "name": "Story Points",
+      "type": "number"
+    }
+  ],
+  "views": [
+    { "name": "Board", "layout": "board" },
+    { "name": "Backlog", "layout": "table" },
+    { "name": "Roadmap", "layout": "roadmap" }
+  ]
+}
