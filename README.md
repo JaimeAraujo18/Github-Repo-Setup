@@ -1,0 +1,94 @@
+# GitHub Repo Setup
+
+A Python CLI that bootstraps and synchronizes GitHub repositories from declarative JSON configuration files.
+
+Instead of manually configuring repositories through the GitHub UI, the tool reconciles the desired state defined in a `resources/` folder with the current state of a repository, creating, updating, or skipping resources as needed.
+
+This repo only ships **example** resources (`resources/*.example.json`) as a starting kit. A real project's `resources/` folder — its actual labels, milestones, project board and issues — is meant to live and be versioned inside *that project's own repo*, not here. Point `RESOURCES_PATH` at it (see below).
+
+The project follows a single principle throughout its implementation: **reconciliation**. Each service loads the desired configuration from JSON, retrieves the current state from the GitHub API, and performs only the changes required to reach the desired state. This makes the setup **idempotent**—running it multiple times produces the same result without creating duplicates.
+
+`LabelService` serves as the reference implementation for this reconciliation pattern and provides a good starting point for understanding the project's architecture.
+
+## Running
+
+```bash
+python -m bootstrap init
+```
+
+Create a `.env` file in the project root (or copy `.env.example`) containing:
+
+* `GITHUB_TOKEN` — Personal Access Token with the required GitHub scopes (`repo` and `project`).
+* `GITHUB_OWNER` — GitHub organization or user.
+* `GITHUB_REPO` — Repository name.
+* `PROJECT_NAME` — Optional. Defaults to `"{repo} Project Board"`.
+* `RESOURCES_PATH` — Path to your project's own `resources/` folder (see [Resources](#resources) below).
+
+If `GITHUB_OWNER`, `GITHUB_REPO` or `RESOURCES_PATH` are missing, the tool prompts for them interactively — offering previously used values as suggestions — and offers to save the value to `.env` for next time. `GITHUB_TOKEN` is never prompted for (it's long and secret); if it's missing, the tool aborts with instructions. In a non-interactive session (e.g. CI), any missing value aborts immediately instead of hanging on a prompt.
+
+Running `init` multiple times is expected and safe. If the repository is already synchronized, subsequent executions should report that no changes were necessary.
+
+## Resources
+
+Each project's desired state — labels, milestones, project board and issues — lives in a `resources/` folder:
+
+```text
+resources/
+├── labels.json
+├── milestones.json
+├── project.json
+└── issues/
+    └── *.json
+```
+
+This repo only versions `resources/*.example.json` as a starting kit. Point `RESOURCES_PATH` (env or prompt) at your real project's `resources/` folder — which should be versioned inside that project's own repo, not here. If the folder doesn't exist yet, the tool offers to scaffold it from the examples.
+
+Files ending in `.example.json` are always ignored during sync (so the examples never run alongside real data).
+
+## Features
+
+The bootstrap process currently supports:
+
+1. **Labels** (`services/label_service.py`)
+
+   * Synchronizes `<RESOURCES_PATH>/labels.json`
+   * Creates, updates and removes labels to match the desired configuration
+
+2. **Milestones** (`services/milestone_service.py`)
+
+   * Synchronizes `<RESOURCES_PATH>/milestones.json`
+   * Creates, updates and removes milestones
+   * Returns milestone mappings for dependent services
+
+3. **Projects v2** (`services/project_service.py`)
+
+   * Creates or reuses a Projects v2 board
+   * Synchronizes description and custom fields
+   * Links the project to the target repository
+   * Prints a reminder of the views to set up manually (see Known Limitations)
+
+4. **Issues** (`services/issue_service.py`)
+
+   * Creates issues declared under `<RESOURCES_PATH>/issues/*.json`
+   * Prevents duplicate issues by title
+   * Optionally associates issues with milestones and project fields
+
+Issues are intentionally **never deleted or automatically closed**, since those actions represent project management decisions rather than repository configuration.
+
+## Known Limitations
+
+* **Project views cannot currently be automated.** GitHub's GraphQL API does not expose mutations for creating or configuring Projects v2 views (Board, Table, Roadmap, etc.). These must be configured manually after project creation — `init` prints a reminder listing the views declared under `project.json`'s optional `views` array (or a generic Board/Table/Roadmap reminder if it's absent).
+
+* **Single-select field options are append-only.** Existing options are never replaced automatically because doing so would invalidate option identifiers and remove values already assigned to project items. Missing options should be added manually through the GitHub interface.
+
+* Issue definitions are loaded from every non-`.example.json` file inside `<RESOURCES_PATH>/issues/`, allowing large backlogs to be organized into multiple files.
+
+## Logging
+
+Every REST and GraphQL request performed by the tool is logged to:
+
+```
+logs/bootstrap.log
+```
+
+The log file is ignored by Git and provides a complete execution history for troubleshooting synchronization failures.
