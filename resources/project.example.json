@@ -1,0 +1,28 @@
+{
+  "name": "Example Project",
+  "description": "Example project board — replace with your own.",
+  "fields": [
+    {
+      "name": "Epic",
+      "type": "single_select",
+      "options": ["Backend", "Frontend", "Infra"]
+    },
+    {
+      "name": "Sprint",
+      "type": "single_select",
+      "options": [
+        {"name": "Sprint 1", "color": "BLUE", "description": "First sprint."},
+        {"name": "Sprint 2", "color": "GREEN", "description": "Second sprint."}
+      ]
+    },
+    {
+      "name": "Story Points",
+      "type": "number"
+    }
+  ],
+  "views": [
+    { "name": "Board", "layout": "board" },
+    { "name": "Backlog", "layout": "table" },
+    { "name": "Roadmap", "layout": "roadmap" }
+  ]
+}

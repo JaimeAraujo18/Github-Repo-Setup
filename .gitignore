@@ -149,6 +149,7 @@ activemq-data/
 
 # Environments
 .env
+.env.suggestions.json
 .envrc
 .venv
 env/
@@ -156,6 +157,15 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+
+# Bootstrap run logs
+logs/
+
+# This tool only ships example resources (resources/*.example.json) — a real
+# project's resources/ live in *its own* repo (see RESOURCES_PATH in
+# .env.example), so guard against accidentally committing real ones here.
+resources/**/*.json
+!resources/**/*.example.json
 
 # Spyder project settings
 .spyderproject
