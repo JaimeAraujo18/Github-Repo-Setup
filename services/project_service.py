@@ -265,10 +265,22 @@ class ProjectService:
         if field["type"] != "single_select":
             return None
 
-        return [
-            {"name": option, "color": "GRAY", "description": ""}
-            for option in field["options"]
-        ]
+        return [self._normalize_option(option) for option in field["options"]]
+
+    def _normalize_option(self, option: str | JSONDict) -> JSONDict:
+        # Options can be a plain name, or an object with color/description —
+        # e.g. {"name": "In Progress", "color": "YELLOW", "description": "..."}
+        if isinstance(option, str):
+            return {"name": option, "color": "GRAY", "description": ""}
+
+        return {
+            "name": option["name"],
+            "color": option.get("color", "GRAY"),
+            "description": option.get("description", ""),
+        }
+
+    def _option_name(self, option: str | JSONDict) -> str:
+        return option if isinstance(option, str) else option["name"]
 
     def _warn_about_missing_options(self, desired_field: JSONDict, existing_field: JSONDict) -> None:
         if desired_field["type"] != "single_select":
@@ -278,7 +290,8 @@ class ProjectService:
             option["name"] for option in existing_field.get("options", [])
         }
         missing = [
-            name for name in desired_field["options"] if name not in existing_names
+            name for name in map(self._option_name, desired_field["options"])
+            if name not in existing_names
         ]
 
         if not missing:

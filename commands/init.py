@@ -1,3 +1,7 @@
+import sys
+
+import httpx
+
 from core.config import load_config
 from core.github_client import GitHubClient
 from services.issue_service import IssueService
@@ -17,6 +21,8 @@ def initialize() -> None:
         raise RuntimeError("Failed to fetch user information from GitHub API.")
 
     print(f"Connected as {user.get('login', 'unknown')}")
+
+    _ensure_repo_accessible(client)
 
     print()
 
@@ -46,3 +52,22 @@ def initialize() -> None:
     print()
 
     print("Bootstrap completed.")
+
+
+def _ensure_repo_accessible(client: GitHubClient) -> None:
+    """Fail fast with a clear message if the configured repo doesn't exist or
+    the token can't see it, instead of letting the first sync step crash with
+    a raw traceback several calls deep."""
+    try:
+        client.get(client.repo_url)
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            print(f"Repository not found: {client.repo_url}")
+            print(
+                "Check GITHUB_OWNER/GITHUB_REPO in .env — the repo may not "
+                "exist yet, the name/case may be wrong, or the token may not "
+                "have access to it (private repos need the `repo` scope)."
+            )
+            sys.exit(1)
+
+        raise

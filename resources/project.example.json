@@ -10,7 +10,10 @@
     {
       "name": "Sprint",
       "type": "single_select",
-      "options": ["Sprint 1", "Sprint 2"]
+      "options": [
+        {"name": "Sprint 1", "color": "BLUE", "description": "First sprint."},
+        {"name": "Sprint 2", "color": "GREEN", "description": "Second sprint."}
+      ]
     },
     {
       "name": "Story Points",
