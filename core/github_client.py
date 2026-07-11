@@ -1,3 +1,5 @@
+import random
+import time
 from typing import Any
 
 import httpx
@@ -9,6 +11,28 @@ from utils.types import JSONDict, JSONList
 
 
 logger = get_logger(__name__)
+
+# REST methods whose repeated application has the same effect as applying it
+# once — safe to retry even when we can't be sure the first attempt reached
+# the server. POST is the one REST verb that creates a new resource each
+# time, so it's deliberately excluded.
+_IDEMPOTENT_METHODS = {"GET", "PATCH", "PUT", "DELETE"}
+
+# Connection-level failures mean the request never reached GitHub — retrying
+# is always safe, regardless of the HTTP method.
+_CONNECTION_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+# In-flight failures mean GitHub may already have processed the request —
+# only retry these for idempotent methods, or a retry could duplicate a write.
+_IN_FLIGHT_ERRORS = (httpx.ReadTimeout, httpx.WriteTimeout, httpx.RemoteProtocolError)
+
+# The server rejected the request before doing any work (rate limit / briefly
+# unavailable) — safe to retry no matter the method.
+_RETRYABLE_STATUS_ALWAYS = {429, 503}
+
+# The server may have partially processed the request before failing — only
+# retry for idempotent methods.
+_RETRYABLE_STATUS_IF_IDEMPOTENT = {500, 502, 504}
 
 
 class GitHubClient:
@@ -22,6 +46,14 @@ class GitHubClient:
             "Authorization": f"Bearer {config.token}",
             "Accept": "application/vnd.github+json"
         }
+        # A generous read/write/pool timeout — GitHub's API is occasionally
+        # slow, not just unreachable — but connect stays capped low, since a
+        # host that isn't answering at all should fail (and retry) quickly.
+        self._timeout = httpx.Timeout(
+            config.http_timeout, connect=min(config.http_timeout, 10.0)
+        )
+        self._max_retries = config.http_max_retries
+        self._base_delay = config.http_retry_base_delay
 
     def get(self, endpoint: str) -> Any:
         return self._request("GET", endpoint)
@@ -57,10 +89,16 @@ class GitHubClient:
         logger.info("POST /graphql")
         logger.debug(f"query:\n{query.strip()}\nvariables: {variables or {}}")
 
-        response = httpx.post(
+        # Treated as non-idempotent: some mutations here (createProjectV2,
+        # createProjectV2Field) create a new resource each time they run, and
+        # the GraphQL endpoint has no verb to tell those apart from a safe
+        # query. A connection failure (request never reached GitHub) still
+        # retries either way — only ambiguous in-flight failures are skipped.
+        response = self._send_request(
+            "POST",
             self.GRAPHQL_URL,
-            headers = self.headers,
-            json = {"query": query, "variables": variables or {}}
+            json_body={"query": query, "variables": variables or {}},
+            idempotent=False,
         )
 
         response.raise_for_status()
@@ -89,7 +127,9 @@ class GitHubClient:
         if body is not None:
             logger.debug(f"body: {body}")
 
-        response = httpx.request(method, url, headers = self.headers, json = body)
+        response = self._send_request(
+            method, url, json_body=body, idempotent=method in _IDEMPOTENT_METHODS
+        )
 
         try:
             response.raise_for_status()
@@ -100,3 +140,85 @@ class GitHubClient:
             raise error
 
         return response
+
+    # --- Timeout / retry -------------------------------------------------
+
+    def _send_request(
+        self, method: str, url: str, *, json_body: JSONDict | None, idempotent: bool
+    ) -> httpx.Response:
+        """Single funnel for every network call. Retries transient failures
+        with exponential backoff, but only when it's safe to do so — see the
+        module-level comments on `_CONNECTION_ERRORS`/`_IN_FLIGHT_ERRORS`/
+        the retryable status sets for exactly what "safe" means here."""
+        attempt = 0
+
+        while True:
+            try:
+                response = httpx.request(
+                    method, url, headers=self.headers, json=json_body, timeout=self._timeout
+                )
+            except _CONNECTION_ERRORS as error:
+                if not self._should_retry(attempt, retryable=True):
+                    raise
+
+                self._wait_before_retry(attempt, method, url, error=error)
+                attempt += 1
+                continue
+            except _IN_FLIGHT_ERRORS as error:
+                if not self._should_retry(attempt, retryable=idempotent):
+                    raise
+
+                self._wait_before_retry(attempt, method, url, error=error)
+                attempt += 1
+                continue
+
+            retryable_status = (
+                response.status_code in _RETRYABLE_STATUS_ALWAYS
+                or (idempotent and response.status_code in _RETRYABLE_STATUS_IF_IDEMPOTENT)
+            )
+
+            if retryable_status and self._should_retry(attempt, retryable=True):
+                self._wait_before_retry(attempt, method, url, response=response)
+                attempt += 1
+                continue
+
+            return response
+
+    def _should_retry(self, attempt: int, *, retryable: bool) -> bool:
+        return retryable and attempt < self._max_retries
+
+    def _wait_before_retry(
+        self,
+        attempt: int,
+        method: str,
+        url: str,
+        *,
+        error: Exception | None = None,
+        response: httpx.Response | None = None,
+    ) -> None:
+        delay = self._retry_delay(attempt, response)
+        reason = f"HTTP {response.status_code}" if response is not None else repr(error)
+
+        # Plain hyphen, not an em dash — this codebase deliberately sticks to
+        # ASCII in anything printed/logged to the console (see utils/markers.py)
+        # to avoid UnicodeEncodeError/mojibake on Windows' default codepage.
+        logger.warning(
+            f"{method} {url} - retrying ({attempt + 1}/{self._max_retries}) "
+            f"in {delay:.1f}s after {reason}"
+        )
+
+        time.sleep(delay)
+
+    def _retry_delay(self, attempt: int, response: httpx.Response | None) -> float:
+        if response is not None:
+            retry_after = response.headers.get("Retry-After")
+
+            if retry_after:
+                try:
+                    return float(retry_after)
+                except ValueError:
+                    pass
+
+        # Exponential backoff with jitter, so a burst of retrying calls
+        # doesn't all hammer the API again at the exact same moment.
+        return self._base_delay * (2 ** attempt) + random.uniform(0, self._base_delay)

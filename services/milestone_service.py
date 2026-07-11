@@ -34,7 +34,10 @@ class MilestoneService:
         return load_json(self.resources_dir / 'milestones.json')
 
     def _load_existing_milestones(self) -> dict[str, JSONDict]:
-        milestones: JSONList = self.client.get(f"{self.client.repo_url}/milestones")
+        # state=all — a milestone closed manually still exists and must be
+        # matched by title, or it would be recreated as a duplicate (GitHub
+        # allows more than one milestone with the same title).
+        milestones: JSONList = self.client.get(f"{self.client.repo_url}/milestones?state=all")
 
         return {
             milestone['title']: milestone
@@ -90,7 +93,11 @@ class MilestoneService:
         }
 
         for milestone_title, existing in existing_milestones.items():
-            if milestone_title not in desired_titles:
+            # Only reconcile open milestones — now that _load_existing_milestones
+            # fetches state=all (to avoid duplicate-creating a closed one), a
+            # closed milestone left out of the JSON must NOT be auto-deleted;
+            # closing/removing it was a deliberate action outside this tool.
+            if existing['state'] == 'open' and milestone_title not in desired_titles:
                 self._delete_milestone(existing)
 
     def _delete_milestone(self, existing: JSONDict) -> None:

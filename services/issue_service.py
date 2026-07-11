@@ -4,7 +4,7 @@ from typing import Any
 from core.github_client import GitHubClient
 from utils.json_loader import load_json
 from utils.logger import get_logger
-from utils.markers import CREATED, SKIPPED
+from utils.markers import CREATED, SKIPPED, WARNING
 from utils.types import JSONDict, JSONList
 
 logger = get_logger(__name__)
@@ -37,6 +37,7 @@ class IssueService:
         self.resources_dir = resources_dir
         self.created = 0
         self.skipped = 0
+        self.orphans = 0
 
     def sync(self) -> None:
         desired_issues = self._load_desired_issues()
@@ -44,6 +45,8 @@ class IssueService:
 
         for issue in desired_issues:
             self._sync_issue(issue, existing_issues)
+
+        self._list_orphan_issues(desired_issues, existing_issues)
 
         self._print_summary()
 
@@ -84,6 +87,26 @@ class IssueService:
             issue = existing
 
         self._add_to_project(issue, desired)
+
+    def _list_orphan_issues(self, desired_issues: JSONList, existing_issues: dict[str, JSONDict]) -> None:
+        """Report issues that exist on GitHub but aren't in any desired *.json
+        file. Informational only — per the class docstring, closing/removing
+        a real issue is a human call, not something this sync makes."""
+        desired_titles = {issue["title"] for issue in desired_issues}
+        orphans = [
+            issue for title, issue in existing_issues.items()
+            if title not in desired_titles
+        ]
+
+        if not orphans:
+            return
+
+        self.orphans = len(orphans)
+
+        print(f"\n{WARNING} Issues in the repo but not in any JSON file:")
+
+        for issue in sorted(orphans, key=lambda issue: issue["number"]):
+            print(f"  {WARNING} #{issue['number']} [{issue['state']}] {issue['title']}")
 
     def _create_issue(self, desired: JSONDict) -> JSONDict:
         print(f"{CREATED} {desired['title']}")
@@ -198,3 +221,4 @@ class IssueService:
         print('\nIssues Summary:')
         print(f"Created: {self.created}")
         print(f"Skipped: {self.skipped}")
+        print(f"Orphans (in repo, not in JSON): {self.orphans}")
