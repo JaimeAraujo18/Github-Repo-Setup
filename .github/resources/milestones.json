@@ -1,0 +1,26 @@
+[
+  {
+    "title": "Core Client & Config",
+    "description": "HTTP/GraphQL client with retries, .env configuration and interactive prompts."
+  },
+  {
+    "title": "Labels & Milestones Sync",
+    "description": "Declarative reconciliation of repository labels and milestones."
+  },
+  {
+    "title": "Project Board Sync",
+    "description": "Projects v2 board creation, custom fields and single-select option sync."
+  },
+  {
+    "title": "Issue Sync",
+    "description": "Issue creation with board placement, Status defaults and field values."
+  },
+  {
+    "title": "DX & Docs",
+    "description": "Developer experience: docs, tooling, tests and CLI polish."
+  },
+  {
+    "title": "Demo & Examples",
+    "description": "Ways to see the tool working without touching a real repository."
+  }
+]

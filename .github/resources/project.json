@@ -1,0 +1,32 @@
+{
+  "name": "GitHub Repo Setup — Dev Board",
+  "description": "Development board for the github-repo-setup CLI — created by the tool itself from this repo's .github/resources.",
+  "fields": [
+    {
+      "name": "Status",
+      "type": "single_select",
+      "options": [
+        {"name": "📥 Product Backlog", "color": "GRAY", "description": "Ideas and improvements waiting to be prioritized.", "default": true},
+        {"name": "🎯 Sprint Backlog", "color": "BLUE", "description": "Planned for the current development cycle."},
+        {"name": "🚧 In Progress", "color": "YELLOW", "description": "Currently being worked on."},
+        {"name": "🧪 Testing", "color": "ORANGE", "description": "Implemented, being validated."},
+        {"name": "✅ Done", "color": "GREEN", "description": "Completed and merged into main."}
+      ]
+    },
+    {
+      "name": "Epic",
+      "type": "single_select",
+      "options": [
+        {"name": "Core", "color": "PURPLE", "description": "Client, config and shared infrastructure."},
+        {"name": "Sync Services", "color": "BLUE", "description": "Labels, milestones and issues reconciliation."},
+        {"name": "Project Board", "color": "RED", "description": "Projects v2 board, fields and options."},
+        {"name": "DX", "color": "GREEN", "description": "Tooling, tests and developer experience."},
+        {"name": "Docs & Demo", "color": "ORANGE", "description": "Documentation and demo material."}
+      ]
+    },
+    {
+      "name": "Story Points",
+      "type": "number"
+    }
+  ]
+}

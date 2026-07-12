@@ -21,6 +21,15 @@ You **must use a classic PAT** with the `repo` and `project` scopes. **Fine-grai
 
 The live integration test suite (`tests/integration/`, opt-in via `-m live` — see [README](../README.md#testing)) additionally uses `deleteProjectV2` and `addProjectV2DraftIssue` to create and clean up its own throwaway project. Neither is used by `init` itself.
 
+## The `demo` command
+
+`demo` runs the full pipeline (including the Projects v2 board), so it needs the same **classic PAT with `repo` + `project`** as an `init` with a `project.json`. Creating the demo repository (`POST /user/repos`) is covered by `repo`.
+
+`demo --cleanup` deletes the demo project (`deleteProjectV2`, covered by `project`) and the demo repository (`DELETE /repos/{owner}/repo-setup-demo`), which requires the extra **`delete_repo`** classic scope:
+
+* `delete_repo` is **optional** — without it, the cleanup still deletes the project and prints the link to delete the repo manually.
+* It is used **exclusively against the fixed-name `repo-setup-demo` repository** under the token owner's account — never against the repo configured in `.env` — and only when the repo's description still carries the marker the demo wrote, so a pre-existing repo that happens to share the name is never deleted.
+
 ## Reference: operation → permission
 
 | Operation | Endpoint / mutation | Service | Requires |
@@ -31,5 +40,8 @@ The live integration test suite (`tests/integration/`, opt-in via `-m live` — 
 | Fetch repo (link project) | `GET /repos/{o}/{r}` | `ProjectService` | `repo` (classic) or `Contents: Read-only` (fine-grained) |
 | Create/update/link the Project board, create/update fields | `createProjectV2`, `updateProjectV2`, `linkProjectV2ToRepository`, `createProjectV2Field`, `updateProjectV2Field` | `ProjectService` | `project` (classic **only**) |
 | Add issue to board, set field values | `addProjectV2ItemById`, `updateProjectV2ItemFieldValue` | `IssueService` | `project` (classic **only**) |
+| Create the demo repo (`demo`) | `POST /user/repos` | `commands/demo.py` | `repo` (classic) |
+| Delete the demo project (`demo --cleanup`) | `deleteProjectV2` | `commands/demo.py` | `project` (classic **only**) |
+| Delete the demo repo (`demo --cleanup`) | `DELETE /repos/{o}/repo-setup-demo` | `commands/demo.py` | `delete_repo` (classic, optional) |
 
 See [.env.example](../.env.example) for where `GITHUB_TOKEN` is configured, and the [Features](../README.md#features) section of the README for what each service does.

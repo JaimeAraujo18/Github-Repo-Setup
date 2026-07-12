@@ -1,4 +1,5 @@
 import sys
+from pathlib import Path
 
 import httpx
 
@@ -8,6 +9,7 @@ from services.issue_service import IssueService
 from services.label_service import LabelService
 from services.milestone_service import MilestoneService
 from services.project_service import ProjectService
+from utils.types import JSONDict
 
 
 def initialize() -> None:
@@ -26,8 +28,29 @@ def initialize() -> None:
 
     print()
 
-    resources_dir = config.resources_path
+    _project, project_service = run_sync(client, config.resources_path)
 
+    print()
+
+    print("Bootstrap completed.")
+
+    if project_service is not None:
+        project_service.print_manual_steps_disclaimer()
+
+
+def run_sync(
+    client: GitHubClient, resources_dir: Path
+) -> tuple[JSONDict | None, ProjectService | None]:
+    """The full reconciliation pipeline (labels → milestones → project board
+    → issues) against whatever repo `client` is configured for. Shared by
+    `init` and `demo` — the demo shows exactly what a real run does.
+
+    Returns (project, project_service): `project` is the context from
+    ProjectService.sync() (or None when there's no project.json), so callers
+    can e.g. print the board's URL. `project_service` is the instance that
+    produced it (or None), so callers can print its manual-steps disclaimer
+    as the very last thing, once everything else — including their own
+    closing summary — has already been printed."""
     print("Synchronizing labels...")
     LabelService(client, resources_dir).sync()
 
@@ -39,11 +62,14 @@ def initialize() -> None:
 
     print()
 
+    project_service = None
+
     if (resources_dir / "project.json").exists():
         print("Synchronizing project board...")
         # {project_id, fields, options} — issues need this to be added to the
         # board and have their Epic/Sprint/Story Points fields filled in.
-        project = ProjectService(client, resources_dir).sync()
+        project_service = ProjectService(client, resources_dir)
+        project = project_service.sync()
     else:
         print("No project.json found - skipping project board sync.")
         project = None
@@ -53,9 +79,7 @@ def initialize() -> None:
     print("Synchronizing issues...")
     IssueService(client, milestones, project, resources_dir).sync()
 
-    print()
-
-    print("Bootstrap completed.")
+    return project, project_service
 
 
 def _ensure_repo_accessible(client: GitHubClient) -> None:

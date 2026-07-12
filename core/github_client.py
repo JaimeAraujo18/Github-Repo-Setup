@@ -1,4 +1,5 @@
 import random
+import re
 import time
 from typing import Any
 
@@ -33,6 +34,12 @@ _RETRYABLE_STATUS_ALWAYS = {429, 503}
 # The server may have partially processed the request before failing — only
 # retry for idempotent methods.
 _RETRYABLE_STATUS_IF_IDEMPOTENT = {500, 502, 504}
+
+# Every GraphQL call in this codebase is an anonymous query/mutation, so
+# there's no operation name to log — the root field (e.g. "createProjectV2",
+# "viewer") is the closest thing to one, and is descriptive enough to say
+# what the request is actually trying to do at INFO level.
+_OPERATION_SUMMARY_RE = re.compile(r"(query|mutation)\b[^{]*\{\s*(\w+)")
 
 
 class GitHubClient:
@@ -86,7 +93,7 @@ class GitHubClient:
     def graphql(self, query: str, variables: JSONDict | None = None) -> Any:
         """Run a GraphQL query/mutation against the v4 API. Required for anything
         touching Projects v2, which has no REST equivalent."""
-        logger.info("POST /graphql")
+        logger.info(f"POST /graphql - {self._summarize_operation(query)}")
         logger.debug(f"query:\n{query.strip()}\nvariables: {variables or {}}")
 
         # Treated as non-idempotent: some mutations here (createProjectV2,
@@ -112,6 +119,11 @@ class GitHubClient:
             raise RuntimeError(f"GraphQL request failed: {payload['errors']}")
 
         return payload["data"]
+
+    @staticmethod
+    def _summarize_operation(query: str) -> str:
+        match = _OPERATION_SUMMARY_RE.search(query)
+        return f"{match.group(1)} {match.group(2)}" if match else "unknown operation"
 
     def _request(self, method: str, endpoint: str, body: JSONDict | None = None) -> Any:
         response = self._send(method, f"{self.BASE_URL}{endpoint}", body)
