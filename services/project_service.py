@@ -3,7 +3,7 @@ from pathlib import Path
 from core.github_client import GitHubClient
 from utils.json_loader import load_json
 from utils.logger import get_logger
-from utils.markers import CREATED, SKIPPED, WARNING
+from utils.markers import CREATED, SKIPPED, UPDATED, WARNING
 from utils.types import JSONDict, JSONList
 
 logger = get_logger(__name__)
@@ -28,6 +28,7 @@ class ProjectService:
         self.resources_dir = resources_dir
         self.project_created = False
         self.fields_created = 0
+        self.fields_updated = 0
         self.fields_skipped = 0
 
     def sync(self) -> JSONDict:
@@ -50,6 +51,7 @@ class ProjectService:
             "project_id": project["id"],
             "fields": field_ids,
             "options": option_ids,
+            "defaults": self._resolve_default_options(desired["fields"]),
         }
 
     def _load_desired_project(self) -> JSONDict:
@@ -181,9 +183,7 @@ class ProjectService:
                 existing = self._create_field(project_id, field)
                 self.fields_created += 1
             else:
-                print(f"{SKIPPED} Field: {field['name']}")
-                self.fields_skipped += 1
-                self._warn_about_missing_options(field, existing)
+                existing = self._update_field_options(field, existing)
 
             field_ids[field["name"]] = existing["id"]
             option_ids[field["name"]] = {
@@ -206,7 +206,7 @@ class ProjectService:
                         name
                       }
                       ... on ProjectV2SingleSelectField {
-                        options { id name }
+                        options { id name color description }
                       }
                     }
                   }
@@ -279,37 +279,139 @@ class ProjectService:
             "description": option.get("description", ""),
         }
 
-    def _option_name(self, option: str | JSONDict) -> str:
-        return option if isinstance(option, str) else option["name"]
+    def _resolve_default_options(self, desired_fields: JSONList) -> dict[str, str]:
+        """Which option each single-select field should fall back to when an
+        issue doesn't declare a (valid) value for it — see IssueService.
 
-    def _warn_about_missing_options(self, desired_field: JSONDict, existing_field: JSONDict) -> None:
-        if desired_field["type"] != "single_select":
-            return
+        An option opts in with `"default": true` in project.json. Only the
+        Status field gets an implicit default (its first option) when none is
+        marked: a status-less issue still belongs on the board, but silently
+        assigning e.g. an Epic to every issue would be wrong.
+        """
+        defaults: dict[str, str] = {}
 
-        existing_names = {
-            option["name"] for option in existing_field.get("options", [])
+        for field in desired_fields:
+            if field["type"] != "single_select":
+                continue
+
+            marked: list[str] = [
+                option["name"]
+                for option in field["options"]
+                # Plain-string options (e.g. "Backend") can't carry a flag.
+                if not isinstance(option, str) and option.get("default")
+            ]
+
+            if len(marked) > 1:
+                logger.warning(
+                    f"Field '{field['name']}' has multiple options marked as "
+                    f"default ({marked}) — using the first one: '{marked[0]}'."
+                )
+
+            if marked:
+                defaults[field["name"]] = marked[0]
+            elif field["name"] == "Status" and field["options"]:
+                defaults["Status"] = self._normalize_option(field["options"][0])["name"]
+
+        return defaults
+
+    def _normalize_existing_option(self, option: JSONDict) -> JSONDict:
+        return {
+            "name": option["name"],
+            "color": option["color"],
+            "description": option.get("description") or "",
         }
-        missing = [
-            name for name in map(self._option_name, desired_field["options"])
-            if name not in existing_names
+
+    def _update_field_options(self, desired_field: JSONDict, existing_field: JSONDict) -> JSONDict:
+        if desired_field["type"] != "single_select":
+            print(f"{SKIPPED} Field: {desired_field['name']}")
+            self.fields_skipped += 1
+            return existing_field
+
+        if not self.project_created:
+            # updateProjectV2Field assigns every option a brand-new id on
+            # every call — even one whose name/color/description is
+            # completely unchanged (verified empirically; see
+            # tests/integration/test_live_option_reconciliation.py). That
+            # silently blanks the Status value already set on any existing
+            # project item, and disables any of GitHub's auto-created
+            # workflows keyed to the old option ids. Only safe to touch
+            # options on a project this run just created, before it has any
+            # items — otherwise, just flag what's out of sync and let a
+            # human update it by hand in the project settings.
+            self._warn_about_option_drift(desired_field, existing_field)
+            print(f"{SKIPPED} Field: {desired_field['name']}")
+            self.fields_skipped += 1
+            return existing_field
+
+        target = [self._normalize_option(option) for option in desired_field["options"]]
+        current = [
+            self._normalize_existing_option(option)
+            for option in existing_field.get("options", [])
         ]
 
-        if not missing:
-            return
+        if target == current:
+            print(f"{SKIPPED} Field: {desired_field['name']}")
+            self.fields_skipped += 1
+            return existing_field
 
-        # Replacing a single-select field's options via the API re-creates
-        # every option with a new id, which would silently wipe the value
-        # already set on any existing project item. Safer to flag it and let
-        # a human add the missing options by hand in the project settings.
-        logger.warning(
-            f"Field '{desired_field['name']}' is missing options {missing} — "
-            "add them manually in the project settings."
+        print(f"{UPDATED} Field: {desired_field['name']}")
+        self.fields_updated += 1
+
+        data = self.client.graphql(
+            """
+            mutation($fieldId: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) {
+              updateProjectV2Field(
+                input: {fieldId: $fieldId, singleSelectOptions: $options}
+              ) {
+                projectV2Field {
+                  ... on ProjectV2SingleSelectField {
+                    id
+                    name
+                    options { id name color description }
+                  }
+                }
+              }
+            }
+            """,
+            {"fieldId": existing_field["id"], "options": target},
+        )
+
+        self._warn_about_workflow_impact(desired_field["name"])
+
+        return data["updateProjectV2Field"]["projectV2Field"]
+
+    def _warn_about_option_drift(self, desired_field: JSONDict, existing_field: JSONDict) -> None:
+        existing_names = {option["name"] for option in existing_field.get("options", [])}
+        desired_options = [self._normalize_option(option) for option in desired_field["options"]]
+        missing = [option["name"] for option in desired_options if option["name"] not in existing_names]
+
+        if missing:
+            logger.warning(
+                f"Field '{desired_field['name']}' is missing options {missing} — "
+                "add them manually in the project settings (updating options "
+                "on an existing project would reset the Status value already "
+                "set on every item using this field)."
+            )
+
+    def _warn_about_workflow_impact(self, field_name: str) -> None:
+        # Verified empirically (see tests/integration/test_live_option_
+        # reconciliation.py): replacing a field's options disables every
+        # GitHub-managed workflow keyed to the old option ids (e.g. "Item
+        # closed" moves an issue to Done), since there's no id-preserving
+        # update path in the public API.
+        print(
+            f"\n{WARNING} '{field_name}' options were just set on a newly "
+            "created project — any of GitHub's default workflows tied to "
+            "the previous options (e.g. auto-close on Done) were disabled "
+            "as a result. Re-enable/reconfigure them manually in Project "
+            "Settings > Workflows if needed."
         )
 
     def _print_summary(self) -> None:
         print('\nProject Summary:')
         print(f"Project created: {self.project_created}")
         print(f"Fields created: {self.fields_created}")
+        print(f"Fields updated: {self.fields_updated}")
         print(f"Fields skipped: {self.fields_skipped}")
 
     def _print_view_reminder(self, desired_views: JSONList | None) -> None:

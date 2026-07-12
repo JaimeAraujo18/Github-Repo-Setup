@@ -17,7 +17,9 @@ You **must use a classic PAT** with the `repo` and `project` scopes. **Fine-grai
 
 * **Classic PAT scopes**
   * `repo` — labels, milestones, issues (`/repos/{owner}/{repo}/...`)
-  * `project` — Projects v2 GraphQL mutations: `createProjectV2`, `updateProjectV2`, `linkProjectV2ToRepository`, `createProjectV2Field`, `addProjectV2ItemById`, `updateProjectV2ItemFieldValue`
+  * `project` — Projects v2 GraphQL mutations: `createProjectV2`, `updateProjectV2`, `linkProjectV2ToRepository`, `createProjectV2Field`, `updateProjectV2Field`, `addProjectV2ItemById`, `updateProjectV2ItemFieldValue`
+
+The live integration test suite (`tests/integration/`, opt-in via `-m live` — see [README](../README.md#testing)) additionally uses `deleteProjectV2` and `addProjectV2DraftIssue` to create and clean up its own throwaway project. Neither is used by `init` itself.
 
 ## Reference: operation → permission
 
@@ -27,7 +29,7 @@ You **must use a classic PAT** with the `repo` and `project` scopes. **Fine-grai
 | List/create/update/delete milestones | `GET/POST/PATCH/DELETE /repos/{o}/{r}/milestones` | `MilestoneService` | `repo` (classic) or `Issues: Read and write` (fine-grained) |
 | List/create issues | `GET/POST /repos/{o}/{r}/issues` | `IssueService` | `repo` (classic) or `Issues: Read and write` (fine-grained) |
 | Fetch repo (link project) | `GET /repos/{o}/{r}` | `ProjectService` | `repo` (classic) or `Contents: Read-only` (fine-grained) |
-| Create/update/link the Project board, create fields | `createProjectV2`, `updateProjectV2`, `linkProjectV2ToRepository`, `createProjectV2Field` | `ProjectService` | `project` (classic **only**) |
+| Create/update/link the Project board, create/update fields | `createProjectV2`, `updateProjectV2`, `linkProjectV2ToRepository`, `createProjectV2Field`, `updateProjectV2Field` | `ProjectService` | `project` (classic **only**) |
 | Add issue to board, set field values | `addProjectV2ItemById`, `updateProjectV2ItemFieldValue` | `IssueService` | `project` (classic **only**) |
 
 See [.env.example](../.env.example) for where `GITHUB_TOKEN` is configured, and the [Features](../README.md#features) section of the README for what each service does.
