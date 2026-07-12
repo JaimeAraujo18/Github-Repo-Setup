@@ -62,6 +62,7 @@ The bootstrap process currently supports:
 
 3. **Projects v2** (`services/project_service.py`)
 
+   * Only runs if `<RESOURCES_PATH>/project.json` exists — otherwise `init` skips this step entirely and issues are created without being added to a board (see [docs/TOKEN_PERMISSIONS.md](docs/TOKEN_PERMISSIONS.md) for what this means for token scopes)
    * Creates or reuses a Projects v2 board
    * Synchronizes description and custom fields
    * Links the project to the target repository
