@@ -3,6 +3,17 @@
   "description": "Example project board — replace with your own.",
   "fields": [
     {
+      "name": "Status",
+      "type": "single_select",
+      "options": [
+        {"name": "📥 Product Backlog", "color": "GRAY", "description": "Features waiting to be prioritized."},
+        {"name": "🎯 Sprint Backlog", "color": "BLUE", "description": "Planned work for the current sprint."},
+        {"name": "🚧 In Progress", "color": "YELLOW", "description": "Currently being worked on."},
+        {"name": "🧪 Testing", "color": "ORANGE", "description": "Ready for validation and functional testing."},
+        {"name": "✅ Done", "color": "GREEN", "description": "Completed, tested and merged into main."}
+      ]
+    },
+    {
       "name": "Epic",
       "type": "single_select",
       "options": ["Backend", "Frontend", "Infra"]

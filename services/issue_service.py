@@ -140,6 +140,7 @@ class IssueService:
         # safe to run again even for issues that were skipped above.
         item_id = self._add_item(issue["node_id"])
 
+        self._set_option_field(item_id, "Status", desired.get("status"))
         self._set_option_field(item_id, "Epic", desired.get("epic"))
         self._set_option_field(item_id, "Sprint", desired.get("sprint"))
         self._set_number_field(item_id, "Story Points", desired.get("story_points"))

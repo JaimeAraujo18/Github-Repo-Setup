@@ -4,6 +4,7 @@
     "body": "Configure automated tests and linting on every pull request.",
     "labels": ["enhancement"],
     "milestone": "MVP",
+    "status": "🎯 Sprint Backlog",
     "epic": "Infra",
     "sprint": "Sprint 1",
     "story_points": 3
