@@ -1,0 +1,33 @@
+# Token permissions
+
+`GITHUB_TOKEN` is sent as a `Bearer` token on every REST and GraphQL request (`core/github_client.py`). Which type of Personal Access Token (PAT) you need depends on whether your `RESOURCES_PATH` has a `project.json` file.
+
+## If you don't have a `project.json` (no Project board)
+
+`init` skips `ProjectService` entirely and never touches the Projects v2 GraphQL API. A **fine-grained PAT** is enough, with:
+
+* **Repository permissions**
+  * `Contents: Read-only`
+  * `Issues: Read and write` — covers issues, labels and milestones (all managed under this permission by fine-grained PATs)
+  * `Metadata: Read-only` — required automatically on every fine-grained PAT
+
+## If you have a `project.json` (using the Project board)
+
+You **must use a classic PAT** with the `repo` and `project` scopes. **Fine-grained PATs cannot create or update Projects v2 boards** — the `createProjectV2` mutation (and the other Projects v2 mutations below) isn't accessible through them, regardless of which permissions you grant. There is currently no fine-grained alternative for this part of the tool.
+
+* **Classic PAT scopes**
+  * `repo` — labels, milestones, issues (`/repos/{owner}/{repo}/...`)
+  * `project` — Projects v2 GraphQL mutations: `createProjectV2`, `updateProjectV2`, `linkProjectV2ToRepository`, `createProjectV2Field`, `addProjectV2ItemById`, `updateProjectV2ItemFieldValue`
+
+## Reference: operation → permission
+
+| Operation | Endpoint / mutation | Service | Requires |
+|---|---|---|---|
+| List/create/update/delete labels | `GET/POST/PATCH/DELETE /repos/{o}/{r}/labels` | `LabelService` | `repo` (classic) or `Issues: Read and write` (fine-grained) |
+| List/create/update/delete milestones | `GET/POST/PATCH/DELETE /repos/{o}/{r}/milestones` | `MilestoneService` | `repo` (classic) or `Issues: Read and write` (fine-grained) |
+| List/create issues | `GET/POST /repos/{o}/{r}/issues` | `IssueService` | `repo` (classic) or `Issues: Read and write` (fine-grained) |
+| Fetch repo (link project) | `GET /repos/{o}/{r}` | `ProjectService` | `repo` (classic) or `Contents: Read-only` (fine-grained) |
+| Create/update/link the Project board, create fields | `createProjectV2`, `updateProjectV2`, `linkProjectV2ToRepository`, `createProjectV2Field` | `ProjectService` | `project` (classic **only**) |
+| Add issue to board, set field values | `addProjectV2ItemById`, `updateProjectV2ItemFieldValue` | `IssueService` | `project` (classic **only**) |
+
+See [.env.example](../.env.example) for where `GITHUB_TOKEN` is configured, and the [Features](../README.md#features) section of the README for what each service does.

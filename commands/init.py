@@ -39,10 +39,14 @@ def initialize() -> None:
 
     print()
 
-    print("Synchronizing project board...")
-    # {project_id, fields, options} — issues need this to be added to the
-    # board and have their Epic/Sprint/Story Points fields filled in.
-    project = ProjectService(client, resources_dir).sync()
+    if (resources_dir / "project.json").exists():
+        print("Synchronizing project board...")
+        # {project_id, fields, options} — issues need this to be added to the
+        # board and have their Epic/Sprint/Story Points fields filled in.
+        project = ProjectService(client, resources_dir).sync()
+    else:
+        print("No project.json found - skipping project board sync.")
+        project = None
 
     print()
 

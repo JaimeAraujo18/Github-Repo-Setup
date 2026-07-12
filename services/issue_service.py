@@ -26,13 +26,15 @@ class IssueService:
         self,
         client: GitHubClient,
         milestones: dict[str, int],
-        project: ProjectContext,
+        project: ProjectContext | None,
         resources_dir: Path,
     ):
         self.client = client
         # {title: number}, from MilestoneService.sync()
         self.milestones = milestones
-        # {project_id, fields, options}, from ProjectService.sync()
+        # {project_id, fields, options} from ProjectService.sync(), or None
+        # when there's no project.json — issues are still created, just never
+        # added to a board.
         self.project = project
         self.resources_dir = resources_dir
         self.created = 0
@@ -135,17 +137,25 @@ class IssueService:
     # --- Project board ------------------------------------------------
 
     def _add_to_project(self, issue: JSONDict, desired: JSONDict) -> None:
+        # No project.json means there's no board to add issues to — the
+        # issue itself is still created/updated above, just never placed
+        # on a board or given Status/Epic/Sprint/Story Points.
+        if self.project is None:
+            return
+
+        project = self.project
+
         # addProjectV2ItemById is idempotent — adding the same issue twice
         # returns the existing item instead of duplicating it, so this is
         # safe to run again even for issues that were skipped above.
-        item_id = self._add_item(issue["node_id"])
+        item_id = self._add_item(project, issue["node_id"])
 
-        self._set_option_field(item_id, "Status", desired.get("status"))
-        self._set_option_field(item_id, "Epic", desired.get("epic"))
-        self._set_option_field(item_id, "Sprint", desired.get("sprint"))
-        self._set_number_field(item_id, "Story Points", desired.get("story_points"))
+        self._set_option_field(project, item_id, "Status", desired.get("status"))
+        self._set_option_field(project, item_id, "Epic", desired.get("epic"))
+        self._set_option_field(project, item_id, "Sprint", desired.get("sprint"))
+        self._set_number_field(project, item_id, "Story Points", desired.get("story_points"))
 
-    def _add_item(self, content_id: str) -> str:
+    def _add_item(self, project: ProjectContext, content_id: str) -> str:
         data = self.client.graphql(
             """
             mutation($projectId: ID!, $contentId: ID!) {
@@ -156,17 +166,19 @@ class IssueService:
               }
             }
             """,
-            {"projectId": self.project["project_id"], "contentId": content_id},
+            {"projectId": project["project_id"], "contentId": content_id},
         )
 
         return data["addProjectV2ItemById"]["item"]["id"]
 
-    def _set_option_field(self, item_id: str, field_name: str, option_name: str | None) -> None:
+    def _set_option_field(
+        self, project: ProjectContext, item_id: str, field_name: str, option_name: str | None
+    ) -> None:
         if option_name is None:
             return
 
-        field_id = self.project["fields"].get(field_name)
-        option_id = self.project["options"].get(field_name, {}).get(option_name)
+        field_id = project["fields"].get(field_name)
+        option_id = project["options"].get(field_name, {}).get(option_name)
 
         if field_id is None or option_id is None:
             logger.warning(
@@ -175,21 +187,25 @@ class IssueService:
             )
             return
 
-        self._set_field_value(item_id, field_id, {"singleSelectOptionId": option_id})
+        self._set_field_value(project, item_id, field_id, {"singleSelectOptionId": option_id})
 
-    def _set_number_field(self, item_id: str, field_name: str, value: float | None) -> None:
+    def _set_number_field(
+        self, project: ProjectContext, item_id: str, field_name: str, value: float | None
+    ) -> None:
         if value is None:
             return
 
-        field_id = self.project["fields"].get(field_name)
+        field_id = project["fields"].get(field_name)
 
         if field_id is None:
             logger.warning(f"Skipping '{field_name}' — field not found on the project.")
             return
 
-        self._set_field_value(item_id, field_id, {"number": value})
+        self._set_field_value(project, item_id, field_id, {"number": value})
 
-    def _set_field_value(self, item_id: str, field_id: str, value: JSONDict) -> None:
+    def _set_field_value(
+        self, project: ProjectContext, item_id: str, field_id: str, value: JSONDict
+    ) -> None:
         self.client.graphql(
             """
             mutation(
@@ -211,7 +227,7 @@ class IssueService:
             }
             """,
             {
-                "projectId": self.project["project_id"],
+                "projectId": project["project_id"],
                 "itemId": item_id,
                 "fieldId": field_id,
                 "value": value,
