@@ -10,15 +10,38 @@ The project follows a single principle throughout its implementation: **reconcil
 
 `LabelService` serves as the reference implementation for this reconciliation pattern and provides a good starting point for understanding the project's architecture.
 
+## Requirements
+
+* **Python 3.10+.** [uv](https://docs.astral.sh/uv/) manages this for you — see below.
+* **[uv](https://docs.astral.sh/uv/getting-started/installation/)**, to install dependencies and run the project in an isolated environment:
+
+  ```bash
+  # macOS / Linux
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+
+  # Windows (PowerShell)
+  powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+  # or, if you already have pip/winget:
+  pip install uv
+  winget install astral-sh.uv
+  ```
+
+  `uv sync` (below) reads `.python-version` and installs the matching Python automatically if it's missing — no separate Python install needed.
+* **A GitHub Personal Access Token** — see [docs/TOKEN_PERMISSIONS.md](docs/TOKEN_PERMISSIONS.md) for exactly which scopes/permissions you need. In short: a classic PAT with `repo` + `project` scopes if you use the Project board (`project.json`), otherwise a fine-grained PAT is enough.
+
 ## Running
 
 ```bash
-python -m bootstrap init
+uv sync
+uv run python -m bootstrap init
 ```
+
+`uv sync` creates an isolated `.venv` and installs the exact dependency versions locked in `uv.lock`.
 
 Create a `.env` file in the project root (or copy `.env.example`) containing:
 
-* `GITHUB_TOKEN` — Personal Access Token with the required GitHub scopes (`repo` and `project`).
+* `GITHUB_TOKEN` — Personal Access Token (see [Requirements](#requirements) and [docs/TOKEN_PERMISSIONS.md](docs/TOKEN_PERMISSIONS.md) for which scopes it needs).
 * `GITHUB_OWNER` — GitHub organization or user.
 * `GITHUB_REPO` — Repository name.
 * `PROJECT_NAME` — Optional. Defaults to `"{repo} Project Board"`.

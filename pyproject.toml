@@ -1,0 +1,9 @@
+[project]
+name = "github-repo-setup"
+version = "0.1.0"
+description = "A Python CLI that bootstraps and synchronizes GitHub repositories from declarative JSON configuration files."
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.28",
+    "python-dotenv>=1.2",
+]
