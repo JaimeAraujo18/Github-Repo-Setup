@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Any
 
 from core.github_client import GitHubClient
-from utils.json_loader import load_json
+from utils.json_loader import load_json, save_json
 from utils.logger import get_logger
 from utils.markers import CREATED, SKIPPED, WARNING
 from utils.types import JSONDict, JSONList
@@ -270,3 +270,51 @@ class IssueService:
         print(f"Created: {self.created}")
         print(f"Skipped: {self.skipped}")
         print(f"Orphans (in repo, not in JSON): {self.orphans}")
+
+    # --- Export ------------------------------------------------------------
+
+    def export(
+        self, milestones_by_number: dict[int, str], item_values: dict[str, JSONDict]
+    ) -> None:
+        """Writes issues/exported.json from every issue currently in the repo.
+        `milestones_by_number` comes from MilestoneService.export() (issues.json
+        stores a milestone's title, not its number); `item_values` comes from
+        ProjectService.export() (status/epic/sprint/story_points, keyed by
+        issue node_id) and is merged in for issues that are on the board."""
+        issues = self.client.paginate(f"{self.client.repo_url}/issues?state=all")
+        issues = [issue for issue in issues if "pull_request" not in issue]
+
+        exported = [
+            self._to_json(issue, milestones_by_number, item_values)
+            for issue in sorted(issues, key=lambda issue: issue["number"])
+        ]
+
+        path = self.resources_dir / "issues" / "exported.json"
+        save_json(path, exported)
+
+        print(f"Exported {len(exported)} issues -> {path}")
+
+    def _to_json(
+        self,
+        issue: JSONDict,
+        milestones_by_number: dict[int, str],
+        item_values: dict[str, JSONDict],
+    ) -> JSONDict:
+        entry: JSONDict = {
+            "title": issue["title"],
+            "body": issue.get("body") or "",
+        }
+
+        labels = [label["name"] for label in issue.get("labels", [])]
+
+        if labels:
+            entry["labels"] = labels
+
+        milestone = issue.get("milestone")
+
+        if milestone:
+            entry["milestone"] = milestones_by_number.get(milestone["number"], milestone["title"])
+
+        entry.update(item_values.get(issue["node_id"], {}))
+
+        return entry
