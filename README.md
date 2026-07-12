@@ -71,7 +71,7 @@ The bootstrap process currently supports:
 
    * Creates issues declared under `<RESOURCES_PATH>/issues/*.json`
    * Prevents duplicate issues by title
-   * Optionally associates issues with milestones and project fields
+   * Optionally associates issues with milestones and project fields (`epic`, `sprint`, `story_points`, and `status` — matched against the project's `Status` single-select field, if declared in `project.json`)
 
 Issues are intentionally **never deleted or automatically closed**, since those actions represent project management decisions rather than repository configuration.
 
