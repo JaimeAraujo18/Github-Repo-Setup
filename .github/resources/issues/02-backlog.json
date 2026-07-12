@@ -1,0 +1,83 @@
+[
+  {
+    "title": "Add a demo command that showcases the tool on a throwaway repo",
+    "body": "`bootstrap demo` creates a private `repo-setup-demo` repository under the token owner's account and runs the full sync pipeline against it using the example resources — so anyone can see what the tool does without touching a real repository.",
+    "labels": ["type: feature", "area: cli", "priority: high"],
+    "milestone": "Demo & Examples",
+    "status": "🚧 In Progress",
+    "epic": "Docs & Demo",
+    "story_points": 5
+  },
+  {
+    "title": "Add demo --cleanup to delete the demo repo and project",
+    "body": "Tear down everything `bootstrap demo` created: delete the demo project via `deleteProjectV2` and the demo repository via the REST API (requires the optional `delete_repo` scope, used only against the fixed-name demo repo).",
+    "labels": ["type: feature", "area: cli", "priority: high"],
+    "milestone": "Demo & Examples",
+    "status": "🚧 In Progress",
+    "epic": "Docs & Demo",
+    "story_points": 3
+  },
+  {
+    "title": "Inject the example Status field when project.json declares none",
+    "body": "A board without a Status field has no columns. When `project.json` doesn't declare one, prepend the example Status field (Product Backlog → Done) so the board always comes out usable.",
+    "labels": ["type: feature", "area: project-board", "priority: medium"],
+    "milestone": "Project Board Sync",
+    "status": "🧪 Testing",
+    "epic": "Project Board",
+    "story_points": 2
+  },
+  {
+    "title": "Add text and date field support to project sync",
+    "body": "`createProjectV2Field` also supports TEXT and DATE data types — extend the field type map and `project.json` schema to cover them.",
+    "labels": ["type: feature", "area: project-board", "priority: medium"],
+    "milestone": "Project Board Sync",
+    "status": "🎯 Sprint Backlog",
+    "epic": "Project Board",
+    "story_points": 3
+  },
+  {
+    "title": "Expand unit test coverage for the issue service",
+    "body": "The issue service's milestone/label wiring and orphan reporting are only covered indirectly today — add focused unit tests against the fake client.",
+    "labels": ["type: test", "area: issues", "priority: medium"],
+    "milestone": "Issue Sync",
+    "status": "🎯 Sprint Backlog",
+    "epic": "Sync Services",
+    "story_points": 2
+  },
+  {
+    "title": "Add a dry-run mode that reports changes without applying them",
+    "body": "A `--dry-run` flag that walks every service, diffs desired vs. current state and prints what *would* be created/updated/deleted — without performing any write.",
+    "labels": ["type: feature", "area: cli", "priority: medium"],
+    "milestone": "DX & Docs",
+    "status": "📥 Product Backlog",
+    "epic": "Core",
+    "story_points": 5
+  },
+  {
+    "title": "Validate resource JSONs against a schema before syncing",
+    "body": "Fail fast with a clear message when `labels.json`/`milestones.json`/`project.json`/`issues/*.json` are malformed (missing keys, wrong types), instead of crashing mid-sync.",
+    "labels": ["type: feature", "area: config", "priority: medium"],
+    "milestone": "DX & Docs",
+    "status": "📥 Product Backlog",
+    "epic": "Core",
+    "story_points": 3
+  },
+  {
+    "title": "Support iteration fields on the project board",
+    "body": "Projects v2 iteration fields (sprint cadences with start dates and durations) have their own GraphQL shape — investigate what the API allows and add `\"type\": \"iteration\"` support to `project.json`.",
+    "labels": ["type: feature", "area: project-board", "priority: low"],
+    "milestone": "Project Board Sync",
+    "status": "📥 Product Backlog",
+    "epic": "Project Board",
+    "story_points": 5
+  },
+  {
+    "title": "Run init automatically from a GitHub Actions workflow",
+    "body": "Ship a reusable workflow that runs `bootstrap init` whenever files under the resources folder change on the default branch, keeping the repo continuously reconciled.",
+    "labels": ["type: feature", "area: cli", "priority: low"],
+    "milestone": "DX & Docs",
+    "status": "📥 Product Backlog",
+    "epic": "DX",
+    "story_points": 3
+  }
+]

@@ -1,0 +1,101 @@
+[
+  {
+    "title": "Retry transient HTTP failures with exponential backoff",
+    "body": "Route every REST and GraphQL call through a single funnel that retries connection errors, rate limits (429/503) and — for idempotent methods only — in-flight failures, with exponential backoff, jitter and `Retry-After` support.",
+    "labels": ["type: feature", "area: client"],
+    "milestone": "Core Client & Config",
+    "status": "✅ Done",
+    "epic": "Core",
+    "story_points": 3
+  },
+  {
+    "title": "Prompt interactively for missing .env values",
+    "body": "When `GITHUB_OWNER`, `GITHUB_REPO` or `RESOURCES_PATH` are missing, prompt for them — offering previously used values as suggestions and saving back to `.env`. Abort with instructions instead of prompting for the token, and fail fast in non-interactive sessions.",
+    "labels": ["type: feature", "area: config"],
+    "milestone": "Core Client & Config",
+    "status": "✅ Done",
+    "epic": "Core",
+    "story_points": 3
+  },
+  {
+    "title": "Force UTF-8 stdio on Windows consoles",
+    "body": "Windows terminals often default to the system codepage (e.g. cp1252), which can't encode the symbols the services print. Reconfigure stdout/stderr to UTF-8 at startup and keep CLI markers ASCII-only.",
+    "labels": ["type: bug", "area: cli"],
+    "milestone": "Core Client & Config",
+    "status": "✅ Done",
+    "epic": "Core",
+    "story_points": 1
+  },
+  {
+    "title": "Reconcile repository labels from labels.json",
+    "body": "Create, update and delete labels so the repository matches `labels.json` exactly. Serves as the reference implementation of the reconciliation pattern used across the project.",
+    "labels": ["type: feature", "area: labels"],
+    "milestone": "Labels & Milestones Sync",
+    "status": "✅ Done",
+    "epic": "Sync Services",
+    "story_points": 3
+  },
+  {
+    "title": "Reconcile milestones from milestones.json",
+    "body": "Create, update and remove milestones to match `milestones.json`, returning a `{title: number}` mapping for the issue sync. Only open milestones are ever deleted.",
+    "labels": ["type: feature", "area: milestones"],
+    "milestone": "Labels & Milestones Sync",
+    "status": "✅ Done",
+    "epic": "Sync Services",
+    "story_points": 2
+  },
+  {
+    "title": "Create and link Projects v2 boards via GraphQL",
+    "body": "Find or create a Projects v2 board owned by the token user, set its description, link it to the target repository and create its custom fields (single-select and number). Projects v2 has no REST API — everything goes through GraphQL.",
+    "labels": ["type: feature", "area: project-board"],
+    "milestone": "Project Board Sync",
+    "status": "✅ Done",
+    "epic": "Project Board",
+    "story_points": 5
+  },
+  {
+    "title": "Sync single-select field options with drift warnings",
+    "body": "Replace GitHub's default options with the ones declared in `project.json` — but only on a project this run just created. `updateProjectV2Field` reassigns every option id, which blanks values on existing items and disables workflows, so on pre-existing projects the sync only warns about drift (verified empirically in the live test suite).",
+    "labels": ["type: feature", "area: project-board"],
+    "milestone": "Project Board Sync",
+    "status": "✅ Done",
+    "epic": "Project Board",
+    "story_points": 5
+  },
+  {
+    "title": "Handle a default Status option for board items",
+    "body": "One Status option can be marked with `\"default\": true` in `project.json`; when none is marked, the first option is the implicit default. Issues that declare no status — or a typo'd one — land on the default column instead of falling off the board.",
+    "labels": ["type: feature", "area: project-board", "area: issues"],
+    "milestone": "Project Board Sync",
+    "status": "✅ Done",
+    "epic": "Project Board",
+    "story_points": 2
+  },
+  {
+    "title": "Create issues and place them on the board",
+    "body": "Create the issues declared under `issues/*.json` (deduplicated by title), associate them with milestones, add them to the project board and fill in Status, Epic, Sprint and Story Points. Issues are never deleted or closed automatically.",
+    "labels": ["type: feature", "area: issues"],
+    "milestone": "Issue Sync",
+    "status": "✅ Done",
+    "epic": "Sync Services",
+    "story_points": 5
+  },
+  {
+    "title": "Document required token scopes and permissions",
+    "body": "Explain exactly which PAT scopes each operation needs: a fine-grained PAT is enough without `project.json`, but the Projects v2 GraphQL mutations require a classic PAT with `repo` + `project`.",
+    "labels": ["type: docs"],
+    "milestone": "DX & Docs",
+    "status": "✅ Done",
+    "epic": "Docs & Demo",
+    "story_points": 1
+  },
+  {
+    "title": "Manage dependencies with uv",
+    "body": "Adopt `uv` for dependency management and isolated execution: `uv sync` + `uv run python -m bootstrap init`, with versions locked in `uv.lock` and the Python version pinned in `.python-version`.",
+    "labels": ["type: refactor", "area: cli"],
+    "milestone": "DX & Docs",
+    "status": "✅ Done",
+    "epic": "DX",
+    "story_points": 1
+  }
+]

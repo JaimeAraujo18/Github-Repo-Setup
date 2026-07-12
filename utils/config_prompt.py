@@ -11,6 +11,7 @@ from pathlib import Path
 
 from utils.json_loader import load_json
 from utils.paths import PROJECT_ROOT
+from utils.scaffold import scaffold_resources
 
 SUGGESTIONS_PATH = PROJECT_ROOT / ".env.suggestions.json"
 
@@ -163,25 +164,10 @@ def _maybe_scaffold(path: Path) -> bool:
     if answer not in ("y", "yes", "s", "sim"):
         return False
 
-    _scaffold_resources(path)
+    scaffold_resources(path)
     print(f"Created {path} from the example resources — edit the files there before running again.")
 
     return True
-
-
-def _scaffold_resources(target: Path) -> None:
-    from utils.paths import RESOURCES_DIR
-
-    target.mkdir(parents=True, exist_ok=True)
-    (target / "issues").mkdir(exist_ok=True)
-
-    for example in RESOURCES_DIR.glob("*.example.json"):
-        destination = target / example.name.replace(".example.json", ".json")
-        destination.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
-
-    for example in (RESOURCES_DIR / "issues").glob("*.example.json"):
-        destination = target / "issues" / example.name.replace(".example.json", ".json")
-        destination.write_text(example.read_text(encoding="utf-8"), encoding="utf-8")
 
 
 def _load_suggestions() -> dict[str, list[str]]:

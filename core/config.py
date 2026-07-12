@@ -43,6 +43,21 @@ def load_config() -> Config:
 
     project_name = os.getenv("PROJECT_NAME") or f"{repo} Project Board"
 
+    return build_config(
+        token=token,
+        owner=owner,
+        repo=repo,
+        project_name=project_name,
+        resources_path=resources_path,
+    )
+
+
+def build_config(
+    *, token: str, owner: str, repo: str, project_name: str, resources_path: Path
+) -> Config:
+    """Assemble a Config without any prompting — for commands (like demo)
+    that determine owner/repo themselves instead of reading them from .env.
+    The HTTP tuning knobs still come from the environment."""
     return Config(
         token=token,
         owner=owner,

@@ -21,6 +21,23 @@ _DATA_TYPE_BY_FIELD_TYPE = {
     "number": "NUMBER",
 }
 
+# Fallback Status field used when project.json declares none — a board whose
+# Status field was never synced has whatever GitHub's defaults happen to be,
+# and issues declaring one of these statuses would fall off their column.
+# Mirrors resources/project.example.json; hardcoded (instead of read at
+# runtime) so behavior doesn't depend on an editable example file.
+DEFAULT_STATUS_FIELD: JSONDict = {
+    "name": "Status",
+    "type": "single_select",
+    "options": [
+        {"name": "📥 Product Backlog", "color": "GRAY", "description": "Features waiting to be prioritized.", "default": True},
+        {"name": "🎯 Sprint Backlog", "color": "BLUE", "description": "Planned work for the current sprint."},
+        {"name": "🚧 In Progress", "color": "YELLOW", "description": "Currently being worked on."},
+        {"name": "🧪 Testing", "color": "ORANGE", "description": "Ready for validation and functional testing."},
+        {"name": "✅ Done", "color": "GREEN", "description": "Completed, tested and merged into main."},
+    ],
+}
+
 
 class ProjectService:
     def __init__(self, client: GitHubClient, resources_dir: Path):
@@ -30,29 +47,56 @@ class ProjectService:
         self.fields_created = 0
         self.fields_updated = 0
         self.fields_skipped = 0
+        self.desired_views: JSONList | None = None
+        self.project_url: str | None = None
+        # Single-select fields whose options this run replaced — each one
+        # disabled the GitHub-managed workflows keyed to the old option ids
+        # (see _update_field_options), which the final disclaimer calls out.
+        self.replaced_option_fields: list[str] = []
 
     def sync(self) -> JSONDict:
         desired = self._load_desired_project()
+        desired_fields = self._ensure_status_field(desired.get("fields", []))
         viewer_id = self._fetch_viewer_id()
 
         project = self._find_or_create_project(
             viewer_id, desired["name"], desired.get("description")
         )
+        self.project_url = project.get("url")
         self._ensure_linked_to_repository(project["id"])
 
-        field_ids, option_ids = self._sync_fields(project["id"], desired["fields"])
+        field_ids, option_ids = self._sync_fields(project["id"], desired_fields)
 
+        self.desired_views = desired.get("views")
         self._print_summary()
-        self._print_view_reminder(desired.get("views"))
 
         # Context the IssueService needs to add issues to the board and fill
         # in their Epic/Sprint/Story Points values.
         return {
             "project_id": project["id"],
+            "url": project.get("url"),
             "fields": field_ids,
             "options": option_ids,
-            "defaults": self._resolve_default_options(desired["fields"]),
+            "defaults": self._resolve_default_options(desired_fields),
         }
+
+    def _ensure_status_field(self, fields: JSONList) -> JSONList:
+        """A board without a Status single-select has no usable columns, and
+        every issue would land on it status-less. When project.json doesn't
+        declare one, prepend the example defaults instead of syncing a board
+        that comes out broken."""
+        if any(field.get("name") == "Status" for field in fields):
+            return fields
+
+        option_names = " / ".join(
+            option["name"] for option in DEFAULT_STATUS_FIELD["options"]
+        )
+        print(
+            f"{WARNING} project.json declares no Status field — using the "
+            f"example defaults ({option_names})."
+        )
+
+        return [DEFAULT_STATUS_FIELD, *fields]
 
     def _load_desired_project(self) -> JSONDict:
         return load_json(self.resources_dir / "project.json")
@@ -78,7 +122,7 @@ class ProjectService:
             query {
               viewer {
                 projectsV2(first: 100) {
-                  nodes { id title }
+                  nodes { id title url }
                 }
               }
             }
@@ -98,7 +142,7 @@ class ProjectService:
             """
             mutation($ownerId: ID!, $title: String!) {
               createProjectV2(input: {ownerId: $ownerId, title: $title}) {
-                projectV2 { id title }
+                projectV2 { id title url }
               }
             }
             """,
@@ -376,7 +420,9 @@ class ProjectService:
             {"fieldId": existing_field["id"], "options": target},
         )
 
-        self._warn_about_workflow_impact(desired_field["name"])
+        # Replacing the options just disabled any GitHub-managed workflow
+        # keyed to the old option ids — flagged in the final disclaimer.
+        self.replaced_option_fields.append(desired_field["name"])
 
         return data["updateProjectV2Field"]["projectV2Field"]
 
@@ -393,20 +439,6 @@ class ProjectService:
                 "set on every item using this field)."
             )
 
-    def _warn_about_workflow_impact(self, field_name: str) -> None:
-        # Verified empirically (see tests/integration/test_live_option_
-        # reconciliation.py): replacing a field's options disables every
-        # GitHub-managed workflow keyed to the old option ids (e.g. "Item
-        # closed" moves an issue to Done), since there's no id-preserving
-        # update path in the public API.
-        print(
-            f"\n{WARNING} '{field_name}' options were just set on a newly "
-            "created project — any of GitHub's default workflows tied to "
-            "the previous options (e.g. auto-close on Done) were disabled "
-            "as a result. Re-enable/reconfigure them manually in Project "
-            "Settings > Workflows if needed."
-        )
-
     def _print_summary(self) -> None:
         print('\nProject Summary:')
         print(f"Project created: {self.project_created}")
@@ -414,20 +446,44 @@ class ProjectService:
         print(f"Fields updated: {self.fields_updated}")
         print(f"Fields skipped: {self.fields_skipped}")
 
-    def _print_view_reminder(self, desired_views: JSONList | None) -> None:
-        # GitHub's GraphQL API has no mutation to create or configure views
-        # (Board/Table/Roadmap) — see the module docstring above. The best
-        # this tool can do is remind whoever ran it to set them up by hand.
-        # ASCII-only marker (see utils/markers.py) — avoids the same Windows
-        # console mojibake/UnicodeEncodeError this codebase already worked
-        # around elsewhere.
-        print(f"\n{WARNING} Views must be created manually in the GitHub UI "
-              "— the API doesn't support automating them:")
+        if self.project_url:
+            print(f"Project URL: {self.project_url}")
+            print(f"Delete manually at: {self.project_url}/settings")
 
-        if desired_views:
-            for view in desired_views:
-                print(f"  - {view['name']} ({view['layout']})")
-        else:
-            print("  - Board (board)")
-            print("  - Backlog (table)")
-            print("  - Roadmap (roadmap)")
+    def print_manual_steps_disclaimer(self) -> None:
+        # GitHub's GraphQL API has no mutation to create or configure views
+        # (Board/Table/Roadmap) nor project workflows — see the module
+        # docstring above and tests/integration/test_live_option_
+        # reconciliation.py, where the workflow impact was verified
+        # empirically ("Item closed" workflows die with the option ids they
+        # were keyed to). The best this tool can do is spell out, loudly,
+        # exactly what's left to set up by hand.
+        #
+        # Called by the caller (run_sync) once the whole pipeline — labels,
+        # milestones, project board, issues — has finished, so this is the
+        # last thing printed instead of getting buried mid-run.
+        line = "=" * 70
+        print(f"\n{line}")
+        print(f" {WARNING}{WARNING} MANUAL STEPS REQUIRED — the GitHub API cannot do these {WARNING}{WARNING}")
+        print(line)
+        print(" 1. CREATE THE BOARD VIEW yourself (project page > New view).")
+        print("    OR edit the created view to be a board (project page > view settings > board).")
+        print("    Only the *view* is manual — its columns are already correct:")
+        print("    they are the Status options synced above. Views to create:")
+
+        views = self.desired_views or [{"name": "Board", "layout": "board", "groupBy": "Status"}]
+
+        for view in views:
+            group_by = f", group by {view['groupBy']}" if view.get("groupBy") else ""
+            print(f"      - {view['name']} ({view['layout']}{group_by})")
+
+        if self.replaced_option_fields:
+            fields = ", ".join(f"'{name}'" for name in self.replaced_option_fields)
+            print(" 2. ADJUST THE PROJECT WORKFLOWS (project page > ... menu > Workflows).")
+            print(f"   Replacing the {fields} options DISABLED the")
+            print("    built-in workflows (e.g. set status when an item closes):")
+            print("    they were keyed to the old options, which no longer exist.")
+
+        print(" Why: GitHub's GraphQL API has NO mutations for Projects v2 views")
+        print(" or workflows — they can only be edited in the web UI.")
+        print(line)

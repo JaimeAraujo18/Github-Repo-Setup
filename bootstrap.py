@@ -1,5 +1,6 @@
 import sys
 
+from commands.demo import run_demo
 from commands.init import initialize
 
 
@@ -22,7 +23,9 @@ def main():
 
     if len(sys.argv) < 2:
         print("Usage:")
-        print("python bootstrap.py init")
+        print("python bootstrap.py init             # sync your repo from RESOURCES_PATH")
+        print("python bootstrap.py demo             # try the tool on a throwaway demo repo")
+        print("python bootstrap.py demo --cleanup   # delete the demo repo and project")
 
         return
 
@@ -30,6 +33,8 @@ def main():
 
     if command == "init":
         initialize()
+    elif command == "demo":
+        run_demo(cleanup="--cleanup" in sys.argv[2:])
     else:
         print(f"Unknown command: {command}")
 

@@ -8,6 +8,14 @@ This repo only ships **example** resources (`resources/*.example.json`) as a sta
 
 The project follows a single principle throughout its implementation: **reconciliation**. Each service loads the desired configuration from JSON, retrieves the current state from the GitHub API, and performs only the changes required to reach the desired state. This makes the setup **idempotent**—running it multiple times produces the same result without creating duplicates.
 
+> [!WARNING]
+> **Two things must still be done BY HAND after every project-board sync — GitHub's GraphQL API has no mutations for Projects v2 *views* or *workflows*, so no tool can automate them:**
+>
+> 1. **Edit/Create the board view** (project page → *View settings (cog icon)* → Board/project page → *New view* → Board). Only the *view* itself is manual — its columns come out correct automatically, because they are the Status options this tool just synced.
+> 2. **Adjust the project workflows** (project page → *…* menu → *Workflows*). Syncing the Status options **disables GitHub's built-in workflows** (e.g. *set status when an item is closed*): they were keyed to the default options, which no longer exist after the sync.
+>
+> Both `init` and `demo` end by printing a loud reminder with these exact steps. See [Known Limitations](#known-limitations) for the details.
+
 `LabelService` serves as the reference implementation for this reconciliation pattern and provides a good starting point for understanding the project's architecture.
 
 ## Requirements
@@ -51,6 +59,28 @@ If `GITHUB_OWNER`, `GITHUB_REPO` or `RESOURCES_PATH` are missing, the tool promp
 
 Running `init` multiple times is expected and safe. If the repository is already synchronized, subsequent executions should report that no changes were necessary.
 
+## Try it: the `demo` command
+
+Want to see what the tool does **without touching any real repository**?
+
+```bash
+uv run python -m bootstrap demo
+```
+
+`demo` only needs `GITHUB_TOKEN` in `.env` (a classic PAT with `repo` + `project` — see [docs/TOKEN_PERMISSIONS.md](docs/TOKEN_PERMISSIONS.md)). It ignores `GITHUB_OWNER`/`GITHUB_REPO`/`RESOURCES_PATH` entirely and, under the token owner's account:
+
+1. Creates a **private** repository named `repo-setup-demo` (or reuses it — the demo is idempotent, like everything else here);
+2. Runs the exact same sync pipeline as `init`, fed by the example resources (`resources/*.example.json`): labels, milestones, the "Example Project" board with its custom fields, and issues placed on the board;
+3. Prints links to everything it created — plus the manual-steps warning above, which applies to the demo board too.
+
+When you're done exploring:
+
+```bash
+uv run python -m bootstrap demo --cleanup
+```
+
+This deletes the demo project and the demo repository (after an explicit confirmation). Deleting a repository requires the extra **`delete_repo`** classic scope, which is **optional and used exclusively against `repo-setup-demo`** — and only when the repo's description still carries the marker the demo wrote, so a pre-existing repo that happens to share the name is never touched. Without the scope, the cleanup deletes the project, then prints the link to delete the repo manually.
+
 ## Resources
 
 Each project's desired state — labels, milestones, project board and issues — lives in a `resources/` folder:
@@ -64,7 +94,11 @@ resources/
     └── *.json
 ```
 
-This repo only versions `resources/*.example.json` as a starting kit. Point `RESOURCES_PATH` (env or prompt) at your real project's `resources/` folder — which should be versioned inside that project's own repo, not here. If the folder doesn't exist yet, the tool offers to scaffold it from the examples.
+This repo only versions `resources/*.example.json` as a starting kit. Point `RESOURCES_PATH` (env or prompt) at your real project's resources folder — which should be versioned inside that project's own repo, not here. If the folder doesn't exist yet, the tool offers to scaffold it from the examples.
+
+We **recommend keeping it at `.github/resources/`** inside your project — it's a conventional place for repo metadata and keeps the desired state versioned right next to the code it configures. But nothing depends on that: any folder works, as long as `RESOURCES_PATH` points at it.
+
+For a full, real-world example, this repo **dogfoods itself**: [`.github/resources/`](.github/resources/) holds the labels, milestones, board and issues used to manage this project's own development. Point `RESOURCES_PATH` at it to see the tool set up its own repo.
 
 Files ending in `.example.json` are always ignored during sync (so the examples never run alongside real data).
 
@@ -88,8 +122,9 @@ The bootstrap process currently supports:
    * Only runs if `<RESOURCES_PATH>/project.json` exists — otherwise `init` skips this step entirely and issues are created without being added to a board (see [docs/TOKEN_PERMISSIONS.md](docs/TOKEN_PERMISSIONS.md) for what this means for token scopes)
    * Creates or reuses a Projects v2 board
    * Synchronizes description and custom fields, including single-select option name/color/description (see Known Limitations for what this can and can't safely change)
+   * If `project.json` declares no `Status` field, the example one (📥 Product Backlog → ✅ Done) is injected automatically, so the board always comes out with usable columns
    * Links the project to the target repository
-   * Prints a reminder of the views to set up manually (see Known Limitations)
+   * Ends with a prominent reminder of the two manual steps — creating the views and re-creating the workflows (see the warning at the top and Known Limitations)
 
 4. **Issues** (`services/issue_service.py`)
 
@@ -102,7 +137,9 @@ Issues are intentionally **never deleted or automatically closed**, since those 
 
 ## Known Limitations
 
-* **Project views cannot currently be automated.** GitHub's GraphQL API does not expose mutations for creating or configuring Projects v2 views (Board, Table, Roadmap, etc.). These must be configured manually after project creation — `init` prints a reminder listing the views declared under `project.json`'s optional `views` array (or a generic Board/Table/Roadmap reminder if it's absent).
+* **Project views cannot currently be automated.** GitHub's GraphQL API does not expose mutations for creating or configuring Projects v2 views (Board, Table, Roadmap, etc.). These must be configured manually after project creation — `init` ends with a prominent reminder listing the views declared under `project.json`'s optional `views` array (or a generic Board reminder if it's absent). Only the view itself is manual: the board's columns are the Status options, which the tool does sync.
+
+* **Project workflows cannot be automated either — and syncing Status options disables them.** The API has no mutations for GitHub's built-in project workflows (*Item closed → set status*, *Auto-add*, ...), and each workflow is keyed to a specific Status **option id**. Since syncing the options replaces those ids (see the next bullet), the built-in workflows tied to the old options are silently disabled and must be re-created by hand in *project page → … menu → Workflows*. The end-of-sync reminder calls this out whenever options were replaced.
 
 * **Single-select field options (e.g. Status) are only synchronized on a project this run just created.** GitHub always assigns a brand-new id to every option on an `updateProjectV2Field` call — even to an option whose name/color/description didn't change, and regardless of whether the new name matches an old one. That id change silently blanks the value already set on any existing project item, and disables any GitHub-managed workflow (Auto-close, Item added/closed, ...) keyed to an old option id. There is no id-preserving update path in the public API. Because of this:
   * On a project created by this run — before it has any items — `init` safely replaces GitHub's default Status options (Todo/In Progress/Done) with the ones declared in `project.json` (name, color and description all take effect). This does disable the default workflows tied to those original options; `init` prints a reminder to re-enable/reconfigure them manually in *Project Settings > Workflows* if needed.
@@ -113,11 +150,14 @@ Issues are intentionally **never deleted or automatically closed**, since those 
 ## Testing
 
 ```bash
-uv sync              # installs pytest from the dev dependency group
+uv sync              # installs pytest and pyright from the dev dependency group
 uv run pytest        # unit tests — fast, no network access
+uv run pyright       # strict static type check (see pyrightconfig.json)
 ```
 
 Unit tests live under `tests/` and exercise the reconciliation logic (option normalization, diffing, id/field mapping) against a fake `GitHubClient` — see `tests/fakes.py`.
+
+The codebase is typed under pyright's `strict` mode — any new code should pass `uv run pyright` with no errors.
 
 `tests/integration/` additionally has a **live** test suite that runs against the real GitHub API, gated behind a `live` marker excluded by default:
 

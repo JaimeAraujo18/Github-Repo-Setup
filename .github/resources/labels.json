@@ -1,0 +1,77 @@
+[
+  {
+    "name": "type: feature",
+    "color": "0E8A16",
+    "description": "New functionality for the tool."
+  },
+  {
+    "name": "type: bug",
+    "color": "D73A4A",
+    "description": "Something isn't working."
+  },
+  {
+    "name": "type: refactor",
+    "color": "C5DEF5",
+    "description": "Internal restructuring with no behavior change."
+  },
+  {
+    "name": "type: docs",
+    "color": "0075CA",
+    "description": "Documentation improvements."
+  },
+  {
+    "name": "type: test",
+    "color": "E4E669",
+    "description": "Test coverage and test infrastructure."
+  },
+  {
+    "name": "area: labels",
+    "color": "1D76DB",
+    "description": "Label synchronization."
+  },
+  {
+    "name": "area: milestones",
+    "color": "5319E7",
+    "description": "Milestone synchronization."
+  },
+  {
+    "name": "area: project-board",
+    "color": "B60205",
+    "description": "Projects v2 board synchronization."
+  },
+  {
+    "name": "area: issues",
+    "color": "006B75",
+    "description": "Issue creation and board placement."
+  },
+  {
+    "name": "area: client",
+    "color": "0052CC",
+    "description": "HTTP/GraphQL GitHub client."
+  },
+  {
+    "name": "area: config",
+    "color": "BFD4F2",
+    "description": "Configuration, .env and interactive prompts."
+  },
+  {
+    "name": "area: cli",
+    "color": "D4C5F9",
+    "description": "Command dispatch and CLI UX."
+  },
+  {
+    "name": "priority: high",
+    "color": "D93F0B",
+    "description": "Must have."
+  },
+  {
+    "name": "priority: medium",
+    "color": "FBCA04",
+    "description": "Should have."
+  },
+  {
+    "name": "priority: low",
+    "color": "BFDADC",
+    "description": "Nice to have."
+  }
+]
