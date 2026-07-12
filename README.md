@@ -87,7 +87,7 @@ The bootstrap process currently supports:
 
    * Only runs if `<RESOURCES_PATH>/project.json` exists — otherwise `init` skips this step entirely and issues are created without being added to a board (see [docs/TOKEN_PERMISSIONS.md](docs/TOKEN_PERMISSIONS.md) for what this means for token scopes)
    * Creates or reuses a Projects v2 board
-   * Synchronizes description and custom fields
+   * Synchronizes description and custom fields, including single-select option name/color/description (see Known Limitations for what this can and can't safely change)
    * Links the project to the target repository
    * Prints a reminder of the views to set up manually (see Known Limitations)
 
@@ -96,6 +96,7 @@ The bootstrap process currently supports:
    * Creates issues declared under `<RESOURCES_PATH>/issues/*.json`
    * Prevents duplicate issues by title
    * Optionally associates issues with milestones and project fields (`epic`, `sprint`, `story_points`, and `status` — matched against the project's `Status` single-select field, if declared in `project.json`)
+   * Issues never land on the board without a Status: one option in `project.json` can be marked with `"default": true` (see `resources/project.example.json`); if none is marked, the **first** Status option is the default. An issue that declares no `status` gets the default, and an issue whose declared `status` doesn't match any option also falls back to it, with a warning (check for typos against `project.json`)
 
 Issues are intentionally **never deleted or automatically closed**, since those actions represent project management decisions rather than repository configuration.
 
@@ -103,9 +104,28 @@ Issues are intentionally **never deleted or automatically closed**, since those 
 
 * **Project views cannot currently be automated.** GitHub's GraphQL API does not expose mutations for creating or configuring Projects v2 views (Board, Table, Roadmap, etc.). These must be configured manually after project creation — `init` prints a reminder listing the views declared under `project.json`'s optional `views` array (or a generic Board/Table/Roadmap reminder if it's absent).
 
-* **Single-select field options are append-only.** Existing options are never replaced automatically because doing so would invalidate option identifiers and remove values already assigned to project items. Missing options should be added manually through the GitHub interface.
+* **Single-select field options (e.g. Status) are only synchronized on a project this run just created.** GitHub always assigns a brand-new id to every option on an `updateProjectV2Field` call — even to an option whose name/color/description didn't change, and regardless of whether the new name matches an old one. That id change silently blanks the value already set on any existing project item, and disables any GitHub-managed workflow (Auto-close, Item added/closed, ...) keyed to an old option id. There is no id-preserving update path in the public API. Because of this:
+  * On a project created by this run — before it has any items — `init` safely replaces GitHub's default Status options (Todo/In Progress/Done) with the ones declared in `project.json` (name, color and description all take effect). This does disable the default workflows tied to those original options; `init` prints a reminder to re-enable/reconfigure them manually in *Project Settings > Workflows* if needed.
+  * On a project that already existed before this run, options are **never** mutated — `init` only logs a warning listing what's missing or out of sync, for a human to update by hand in the project settings, so no item's value is put at risk.
 
 * Issue definitions are loaded from every non-`.example.json` file inside `<RESOURCES_PATH>/issues/`, allowing large backlogs to be organized into multiple files.
+
+## Testing
+
+```bash
+uv sync              # installs pytest from the dev dependency group
+uv run pytest        # unit tests — fast, no network access
+```
+
+Unit tests live under `tests/` and exercise the reconciliation logic (option normalization, diffing, id/field mapping) against a fake `GitHubClient` — see `tests/fakes.py`.
+
+`tests/integration/` additionally has a **live** test suite that runs against the real GitHub API, gated behind a `live` marker excluded by default:
+
+```bash
+uv run pytest -m live tests/integration
+```
+
+It requires `GITHUB_TOKEN` (classic PAT, `repo` + `project` scopes) and creates/deletes its own throwaway project (named `repo-setup-livetest-<hex8>`) under the token owner's account — it never touches the repo configured in `.env`. This is also how the option-reconciliation limitations described above were verified empirically rather than assumed.
 
 ## Logging
 

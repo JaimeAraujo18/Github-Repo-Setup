@@ -6,7 +6,7 @@
       "name": "Status",
       "type": "single_select",
       "options": [
-        {"name": "📥 Product Backlog", "color": "GRAY", "description": "Features waiting to be prioritized."},
+        {"name": "📥 Product Backlog", "color": "GRAY", "description": "Features waiting to be prioritized.", "default": true},
         {"name": "🎯 Sprint Backlog", "color": "BLUE", "description": "Planned work for the current sprint."},
         {"name": "🚧 In Progress", "color": "YELLOW", "description": "Currently being worked on."},
         {"name": "🧪 Testing", "color": "ORANGE", "description": "Ready for validation and functional testing."},

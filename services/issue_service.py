@@ -150,10 +150,41 @@ class IssueService:
         # safe to run again even for issues that were skipped above.
         item_id = self._add_item(project, issue["node_id"])
 
-        self._set_option_field(project, item_id, "Status", desired.get("status"))
+        status = self._resolve_status(project, desired)
+
+        self._set_option_field(project, item_id, "Status", status)
         self._set_option_field(project, item_id, "Epic", desired.get("epic"))
         self._set_option_field(project, item_id, "Sprint", desired.get("sprint"))
         self._set_number_field(project, item_id, "Story Points", desired.get("story_points"))
+
+    def _resolve_status(self, project: ProjectContext, desired: JSONDict) -> str | None:
+        """The Status option an issue should land on: the one it declares, or
+        the project's default (see ProjectService._resolve_default_options)
+        when it declares none — so no issue sits on the board without a
+        column. A declared status that doesn't exist on the project also
+        falls back to the default, with a warning: a typo'd name would
+        otherwise silently leave the issue status-less."""
+        declared = desired.get("status")
+        default = project.get("defaults", {}).get("Status")
+
+        if declared is None:
+            return default
+
+        if declared in project["options"].get("Status", {}):
+            return declared
+
+        if default is None:
+            # No default to fall back to — _set_option_field will warn that
+            # the declared option doesn't exist and skip, as before.
+            return declared
+
+        logger.warning(
+            f"Status '{declared}' on issue '{desired['title']}' doesn't exist "
+            f"on the project — falling back to the default '{default}'. Check "
+            "the issue's \"status\" against the Status options in project.json."
+        )
+
+        return default
 
     def _add_item(self, project: ProjectContext, content_id: str) -> str:
         data = self.client.graphql(
