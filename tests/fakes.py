@@ -11,7 +11,6 @@ def make_config() -> Config:
         token="test-token",
         owner="owner",
         repo="repo",
-        project_name="Test Project",
         resources_path=Path("."),
         http_timeout=1.0,
         http_max_retries=0,
