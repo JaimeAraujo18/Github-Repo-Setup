@@ -4,6 +4,8 @@ import pytest
 
 from services.project_service import DEFAULT_STATUS_FIELD, ProjectService
 from tests.fakes import FakeGitHubClient
+from utils.json_loader import load_json
+from utils.paths import RESOURCES_DIR
 from utils.types import JSONList
 
 
@@ -57,3 +59,17 @@ def test_injected_status_provides_the_default_option() -> None:
     defaults = service._resolve_default_options(fields)
 
     assert defaults["Status"] == "📥 Product Backlog"
+
+
+def test_default_status_field_matches_the_example() -> None:
+    # DEFAULT_STATUS_FIELD is hardcoded rather than read from
+    # project.example.json at runtime (see the comment above it in
+    # project_service.py) — but the two are meant to describe the same
+    # Status field. This is the tripwire: edit one without the other and
+    # this fails instead of the two silently drifting apart.
+    example = load_json(RESOURCES_DIR / "project.example.json")
+    example_status = next(
+        field for field in example["fields"] if field["name"] == "Status"
+    )
+
+    assert DEFAULT_STATUS_FIELD == example_status

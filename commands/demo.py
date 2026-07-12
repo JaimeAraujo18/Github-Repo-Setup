@@ -148,7 +148,7 @@ def _print_outro(login: str, project: JSONDict | None) -> None:
     print(f"at {repo_url}/settings)")
     
     if project and project.get("url"):
-        print(f"Delete the \"{project['title']}\" project manually")
+        print("Delete the project manually")
         print(f"at: {project['url']}/settings")
 
 # --- Cleanup -------------------------------------------------------------
