@@ -21,7 +21,6 @@ class Config:
     token: str
     owner: str
     repo: str
-    project_name: str
     resources_path: Path
     http_timeout: float
     http_max_retries: int
@@ -41,19 +40,16 @@ def load_config() -> Config:
     repo = resolve_required("GITHUB_REPO", "nome do repositório", os.getenv("GITHUB_REPO") or "")
     resources_path = resolve_resources_path(os.getenv("RESOURCES_PATH") or "")
 
-    project_name = os.getenv("PROJECT_NAME") or f"{repo} Project Board"
-
     return build_config(
         token=token,
         owner=owner,
         repo=repo,
-        project_name=project_name,
         resources_path=resources_path,
     )
 
 
 def build_config(
-    *, token: str, owner: str, repo: str, project_name: str, resources_path: Path
+    *, token: str, owner: str, repo: str, resources_path: Path
 ) -> Config:
     """Assemble a Config without any prompting — for commands (like demo)
     that determine owner/repo themselves instead of reading them from .env.
@@ -62,7 +58,6 @@ def build_config(
         token=token,
         owner=owner,
         repo=repo,
-        project_name=project_name,
         resources_path=resources_path,
         http_timeout=_getenv_float("HTTP_TIMEOUT", DEFAULT_HTTP_TIMEOUT),
         http_max_retries=_getenv_int("HTTP_MAX_RETRIES", DEFAULT_HTTP_MAX_RETRIES),

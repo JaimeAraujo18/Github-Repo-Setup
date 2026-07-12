@@ -76,7 +76,6 @@ def _make_client() -> RecordingGitHubClient:
         token=os.environ["GITHUB_TOKEN"],
         owner=os.environ.get("GITHUB_OWNER", "octocat"),
         repo=os.environ.get("GITHUB_REPO", "octocat"),
-        project_name="live-test",
         resources_path=Path("."),
         http_timeout=30.0,
         http_max_retries=2,

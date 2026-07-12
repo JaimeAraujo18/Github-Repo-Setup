@@ -52,7 +52,6 @@ Create a `.env` file in the project root (or copy `.env.example`) containing:
 * `GITHUB_TOKEN` — Personal Access Token (see [Requirements](#requirements) and [docs/TOKEN_PERMISSIONS.md](docs/TOKEN_PERMISSIONS.md) for which scopes it needs).
 * `GITHUB_OWNER` — GitHub organization or user.
 * `GITHUB_REPO` — Repository name.
-* `PROJECT_NAME` — Optional. Defaults to `"{repo} Project Board"`.
 * `RESOURCES_PATH` — Path to your project's own `resources/` folder (see [Resources](#resources) below).
 
 If `GITHUB_OWNER`, `GITHUB_REPO` or `RESOURCES_PATH` are missing, the tool prompts for them interactively — offering previously used values as suggestions — and offers to save the value to `.env` for next time. `GITHUB_TOKEN` is never prompted for (it's long and secret); if it's missing, the tool aborts with instructions. In a non-interactive session (e.g. CI), any missing value aborts immediately instead of hanging on a prompt.

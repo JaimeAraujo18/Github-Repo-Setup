@@ -72,7 +72,6 @@ def _connect() -> tuple[GitHubClient, str]:
         token=token,
         owner="",  # unknown until we ask the API who the token belongs to
         repo=DEMO_REPO_NAME,
-        project_name=DEMO_PROJECT_TITLE,
         resources_path=Path("."),
     )
     client = GitHubClient(config)
