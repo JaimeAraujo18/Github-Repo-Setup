@@ -80,6 +80,30 @@ uv run python -m bootstrap demo --cleanup
 
 This deletes the demo project and the demo repository (after an explicit confirmation). Deleting a repository requires the extra **`delete_repo`** classic scope, which is **optional and used exclusively against `repo-setup-demo`** — and only when the repo's description still carries the marker the demo wrote, so a pre-existing repo that happens to share the name is never touched. Without the scope, the cleanup deletes the project, then prints the link to delete the repo manually.
 
+## Exporting a repo's current state
+
+Already have labels, milestones, a project board and issues set up by hand, and want a `resources/` folder to start reconciling from? `export` reads the configured repo's current state from the GitHub API and writes it out as `labels.json`, `milestones.json`, `project.json` and `issues/exported.json`, in the same shape `init` expects — so you can review/edit the result and run `init` against it going forward.
+
+```bash
+uv run python -m bootstrap export
+```
+
+By default, `export` writes into a sibling folder next to `RESOURCES_PATH` (e.g. `RESOURCES_PATH=.github/resources` exports to `.github/resources-export`), so it never touches your real resources by accident. Two flags change where it writes:
+
+* `--in-place` — export directly into `RESOURCES_PATH`, overwriting it.
+* `--output PATH` — export into an arbitrary folder instead.
+
+If the target folder already has any of `labels.json`/`milestones.json`/`project.json`/`issues/*.json`, `export` lists what it's about to overwrite and asks for confirmation (refused automatically in a non-interactive session, e.g. CI). Pass `--yes` to skip the confirmation.
+
+What gets exported:
+
+* **Labels** — every label on the repo (name, color, description).
+* **Milestones** — every milestone, open or closed (title, description).
+* **Project board** — the Projects v2 board linked to the repo (name, description, and its `single_select`/`number` custom fields with their options). If more than one project is linked, only the first is exported. Boards have no API-level "default option" flag, so re-running `init` against the export falls back to its own default rule (first option, or none marked) — see [Issues](#features) below.
+* **Issues** — every issue, open or closed, as `issues/exported.json` (title, body, labels, milestone; plus `status`/`epic`/`sprint`/`story_points` for issues that are on the exported project board).
+
+Nothing is deleted or modified on GitHub — `export` only performs reads.
+
 ## Resources
 
 Each project's desired state — labels, milestones, project board and issues — lives in a `resources/` folder:

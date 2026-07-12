@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from core.github_client import GitHubClient
-from utils.json_loader import load_json
+from utils.json_loader import load_json, save_json
 from utils.logger import get_logger
 from utils.markers import CREATED, SKIPPED, UPDATED, WARNING
 from utils.types import JSONDict, JSONList
@@ -19,6 +19,17 @@ logger = get_logger(__name__)
 _DATA_TYPE_BY_FIELD_TYPE = {
     "single_select": "SINGLE_SELECT",
     "number": "NUMBER",
+}
+_FIELD_TYPE_BY_DATA_TYPE = {value: key for key, value in _DATA_TYPE_BY_FIELD_TYPE.items()}
+
+# The only per-issue project fields IssueService reads/writes (see its
+# `_add_to_project`) — export mirrors that same fixed set, translating field
+# ids back to these JSON keys instead of exporting every field on the board.
+_EXPORT_KEY_BY_FIELD_NAME = {
+    "Status": "status",
+    "Epic": "epic",
+    "Sprint": "sprint",
+    "Story Points": "story_points",
 }
 
 # Fallback Status field used when project.json declares none — a board whose
@@ -449,6 +460,193 @@ class ProjectService:
         if self.project_url:
             print(f"Project URL: {self.project_url}")
             print(f"Delete manually at: {self.project_url}/settings")
+
+    # --- Export ------------------------------------------------------------
+
+    def export(self) -> tuple[JSONDict | None, dict[str, JSONDict]]:
+        """Writes project.json from the board currently linked to the repo
+        and returns (project_json, item_values): item_values maps each
+        issue's node_id to the {"status", "epic", "sprint", "story_points"}
+        values read off its board item, for IssueService.export() to merge
+        into the exported issue. Returns (None, {}) when no project is
+        linked — there's nothing to export."""
+        project = self._find_linked_project()
+
+        if project is None:
+            print(f"{SKIPPED} No project board linked to this repository.")
+            return None, {}
+
+        fields, field_names_by_id = self._export_fields(project["id"])
+
+        data: JSONDict = {"name": project["title"], "fields": fields}
+
+        if project.get("shortDescription"):
+            data["description"] = project["shortDescription"]
+
+        item_values = self._export_item_values(project["id"], field_names_by_id)
+
+        path = self.resources_dir / "project.json"
+        save_json(path, data)
+
+        print(f"Exported project '{project['title']}' ({len(fields)} fields) -> {path}")
+
+        return data, item_values
+
+    def _find_linked_project(self) -> JSONDict | None:
+        repository = self.client.get(self.client.repo_url)
+
+        data = self.client.graphql(
+            """
+            query($id: ID!) {
+              node(id: $id) {
+                ... on Repository {
+                  projectsV2(first: 50) {
+                    nodes { id title shortDescription }
+                  }
+                }
+              }
+            }
+            """,
+            {"id": repository["node_id"]},
+        )
+
+        projects = data["node"]["projectsV2"]["nodes"]
+
+        if not projects:
+            return None
+
+        if len(projects) > 1:
+            titles = ", ".join(project["title"] for project in projects)
+            print(f"{WARNING} Multiple projects linked to this repo ({titles}) - exporting the first one.")
+
+        return projects[0]
+
+    def _export_fields(self, project_id: str) -> tuple[JSONList, dict[str, str]]:
+        data = self.client.graphql(
+            """
+            query($projectId: ID!) {
+              node(id: $projectId) {
+                ... on ProjectV2 {
+                  fields(first: 50) {
+                    nodes {
+                      ... on ProjectV2FieldCommon { id name dataType }
+                      ... on ProjectV2SingleSelectField { options { id name color description } }
+                    }
+                  }
+                }
+              }
+            }
+            """,
+            {"projectId": project_id},
+        )
+
+        fields: JSONList = []
+        field_names_by_id: dict[str, str] = {}
+
+        for field in data["node"]["fields"]["nodes"]:
+            field_type = _FIELD_TYPE_BY_DATA_TYPE.get(field.get("dataType"))
+
+            if field_type is None:
+                # Built-in fields this tool doesn't manage (Title, Assignees,
+                # Labels, Milestone, Repository, ...) - not part of the schema.
+                continue
+
+            entry: JSONDict = {"name": field["name"], "type": field_type}
+            field_names_by_id[field["id"]] = field["name"]
+
+            if field_type == "single_select":
+                entry["options"] = [
+                    self._normalize_existing_option(option)
+                    for option in field.get("options", [])
+                ]
+
+            fields.append(entry)
+
+        return fields, field_names_by_id
+
+    def _export_item_values(
+        self, project_id: str, field_names_by_id: dict[str, str]
+    ) -> dict[str, JSONDict]:
+        values: dict[str, JSONDict] = {}
+        cursor: str | None = None
+
+        while True:
+            data = self.client.graphql(
+                """
+                query($projectId: ID!, $after: String) {
+                  node(id: $projectId) {
+                    ... on ProjectV2 {
+                      items(first: 100, after: $after) {
+                        pageInfo { hasNextPage endCursor }
+                        nodes {
+                          content { ... on Issue { id } }
+                          fieldValues(first: 20) {
+                            nodes {
+                              ... on ProjectV2ItemFieldSingleSelectValue {
+                                name
+                                field { ... on ProjectV2FieldCommon { id } }
+                              }
+                              ... on ProjectV2ItemFieldNumberValue {
+                                number
+                                field { ... on ProjectV2FieldCommon { id } }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                """,
+                {"projectId": project_id, "after": cursor},
+            )
+
+            items = data["node"]["items"]
+
+            for item in items["nodes"]:
+                content = item.get("content")
+
+                if not content:  # a draft item has no linked issue
+                    continue
+
+                entry = self._extract_item_values(item, field_names_by_id)
+
+                if entry:
+                    values[content["id"]] = entry
+
+            if not items["pageInfo"]["hasNextPage"]:
+                break
+
+            cursor = items["pageInfo"]["endCursor"]
+
+        return values
+
+    def _extract_item_values(
+        self, item: JSONDict, field_names_by_id: dict[str, str]
+    ) -> JSONDict:
+        entry: JSONDict = {}
+
+        for field_value in item["fieldValues"]["nodes"]:
+            field = field_value.get("field")
+
+            if not field:
+                continue
+
+            field_name = field_names_by_id.get(field["id"])
+            export_key = _EXPORT_KEY_BY_FIELD_NAME.get(field_name or "")
+
+            if export_key is None:
+                continue
+
+            if "name" in field_value:
+                entry[export_key] = field_value["name"]
+            elif "number" in field_value:
+                number = field_value["number"]
+                # GraphQL numbers always come back as floats — write 3, not
+                # 3.0, to match how the JSONs are written by hand.
+                entry[export_key] = int(number) if number == int(number) else number
+
+        return entry
 
     def print_manual_steps_disclaimer(self) -> None:
         # GitHub's GraphQL API has no mutation to create or configure views

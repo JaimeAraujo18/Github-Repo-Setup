@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from core.github_client import GitHubClient
-from utils.json_loader import load_json
+from utils.json_loader import load_json, save_json
 from utils.markers import CREATED, DELETED, SKIPPED, UPDATED
 from utils.types import JSONDict, JSONList
 
@@ -98,3 +98,21 @@ class LabelService:
         print(f"Updated: {self.updated}")
         print(f"Skipped: {self.skipped}")
         print(f"Deleted: {self.deleted}")
+
+    # --- Export ------------------------------------------------------------
+
+    def export(self) -> None:
+        labels = self.client.paginate(f"{self.client.repo_url}/labels")
+        exported = [self._to_json(label) for label in labels]
+
+        path = self.resources_dir / "labels.json"
+        save_json(path, exported)
+
+        print(f"Exported {len(exported)} labels -> {path}")
+
+    def _to_json(self, label: JSONDict) -> JSONDict:
+        return {
+            "name": label["name"],
+            "color": label["color"],
+            "description": label.get("description") or "",
+        }

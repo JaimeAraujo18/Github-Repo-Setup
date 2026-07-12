@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from core.github_client import GitHubClient
-from utils.json_loader import load_json
+from utils.json_loader import load_json, save_json
 from utils.markers import CREATED, DELETED, SKIPPED, UPDATED
 from utils.types import JSONDict, JSONList
 
@@ -113,3 +113,24 @@ class MilestoneService:
         print(f"Updated: {self.updated}")
         print(f"Skipped: {self.skipped}")
         print(f"Deleted: {self.deleted}")
+
+    # --- Export ------------------------------------------------------------
+
+    def export(self) -> dict[int, str]:
+        milestones = self.client.paginate(f"{self.client.repo_url}/milestones?state=all")
+        exported = [self._to_json(milestone) for milestone in milestones]
+
+        path = self.resources_dir / "milestones.json"
+        save_json(path, exported)
+
+        print(f"Exported {len(exported)} milestones -> {path}")
+
+        # {number: title} — IssueService.export() needs this to turn an
+        # issue's milestone number back into the title milestones.json uses.
+        return {milestone["number"]: milestone["title"] for milestone in milestones}
+
+    def _to_json(self, milestone: JSONDict) -> JSONDict:
+        return {
+            "title": milestone["title"],
+            "description": milestone.get("description") or "",
+        }
